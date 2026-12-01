@@ -47,7 +47,8 @@ Open a new session, or another agent, in the same project and ask:
   version the agent has not read, so two agents do not overwrite each other.
 - **No setup per project.** The first save creates the store in `~/.mdmem/`.
   If Claude Code already kept memories for the project, mdmem imports them
-  then.
+  then. `mdmem import claude-code` imports them at any time, even when Claude
+  Code is not enabled.
 
 ## What `enable` changes
 

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`mdmem import claude-code`** imports the memories Claude Code kept for
+  the project, whether or not Claude Code is enabled for mdmem. It creates the
+  store when there is none, keeps the store's version of a file both hold,
+  and imports again on every run.
+
 ### Changed
 
 - **`memory_write` takes the memory as `description`, `type` and `body`.**
