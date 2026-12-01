@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
 ### Added
 
 - **`mdmem import claude-code`** imports the memories Claude Code kept for
@@ -67,5 +69,6 @@ needs Node 22 or later.
 
 The [reference](docs/reference.md) describes each of these.
 
-[Unreleased]: https://github.com/gillesdandrea/mdmem/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/gillesdandrea/mdmem/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/gillesdandrea/mdmem/releases/tag/v0.4.0
 [0.3.0]: https://github.com/gillesdandrea/mdmem/releases/tag/v0.3.0
