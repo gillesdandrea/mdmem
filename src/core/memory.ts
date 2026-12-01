@@ -53,13 +53,27 @@ const FRONTMATTER_RE = /^---\r?\n(?<yaml>[\s\S]*?)\r?\n---\r?\n?/u;
 const YAML_QUOTING_FIX =
   'Fix the quoting: quote a value in full or leave it unquoted, quote a value that holds ": " or " #", and double each \' inside single quotes.';
 
-/** The frontmatter's YAML parsed; a syntax error says how to fix the quoting, its usual cause. */
+/** The position the yaml library gives in its error messages, counted from the frontmatter's first line. */
+const YAML_LINE_RE = /\bat line (?<line>\d+), column (?<column>\d+)/u;
+
+/**
+ * The frontmatter's YAML parsed. A syntax error says how to fix the quoting, its
+ * usual cause, and gives its line as a line of the file: the frontmatter starts on
+ * the file's second line, after the opening `---`.
+ */
 function parseFrontmatterYaml(yaml: string): unknown {
   try {
     return parseYaml(yaml);
   } catch (error) {
+    const message = messageOf(error)
+      .trim()
+      .replace(
+        YAML_LINE_RE,
+        (_match, line: string, column: string) =>
+          `at line ${Number(line) + 1}, column ${column}`
+      );
     throw new Error(
-      `the frontmatter is not valid YAML: ${messageOf(error).trim()}\n${YAML_QUOTING_FIX}`,
+      `the frontmatter is not valid YAML: ${message}\n${YAML_QUOTING_FIX}`,
       { cause: error }
     );
   }

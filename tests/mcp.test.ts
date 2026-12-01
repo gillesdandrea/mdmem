@@ -556,7 +556,7 @@ describe("mcp server", () => {
         "new"
       );
       expect(result.isError).toBe(true);
-      expect(textOf(result)).toContain("at line 2, column 30");
+      expect(textOf(result)).toContain("at line 3, column 30");
       expect(textOf(result)).toContain(
         "Fix the quoting: quote a value in full or leave it unquoted"
       );

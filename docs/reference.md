@@ -172,7 +172,8 @@ the type under `metadata` or at the top level (`metadata.type` wins when both
 are set), and unknown fields, which it keeps.
 
 What mdmem writes (`add`, `edit`, `memory_write`) is strict: the name must
-equal the file name without `.md`, in kebab-case or snake_case. A memory whose
+equal the file name without `.md`, in kebab-case or snake_case, and the
+memory's pointer in `MEMORY.md` must fit in 150 characters. A memory whose
 name differs from its file must have its name fixed before mdmem saves it.
 
 `doctor` reports a name that differs from its file name, and two types that

@@ -23,7 +23,6 @@ import { INDEX_CHANGES, INDEX_FILE, POINTER_MAX_CHARS } from "../core/check.ts";
 import { MEMORY_TYPES } from "../core/memory.ts";
 import type { MemoryType } from "../core/memory.ts";
 import {
-  assertPointerFits,
   assertStoreId,
   checkMemoryWrite,
   deleteDocument,
@@ -569,7 +568,7 @@ export async function startMcpServer(): Promise<void> {
         const location = locateStore(process.cwd());
         assertStoreId(storeAt(location), id);
         const content = writtenContent(path, memory);
-        assertPointerFits(path, checkMemoryWrite(path, content));
+        checkMemoryWrite(path, content);
         // With no store, no document exists yet, so only a write with if_version new can succeed.
         if (!location.exists && ifVersion !== NEW_FILE_VERSION) {
           throw new VersionConflictError(

@@ -14,10 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   quote or backtick in a description no longer breaks the file. Passing the
   whole document as `content` still works, and a YAML error now says how to
   fix the quoting.
-- **`memory_write` refuses a description too long for the index.** When the
-  memory's pointer in `MEMORY.md` would run over 150 characters, the refusal
-  gives the description's length and the longest that fits. Before, the write
-  landed and only `memory_check` reported the problem.
+- **`memory_write`, `mdmem add` and `mdmem edit` refuse a description too
+  long for the index.** When the memory's pointer in `MEMORY.md` would run
+  over 150 characters, the refusal gives the description's length and the
+  longest that fits. Before, the write landed and only `memory_check` or
+  `mdmem doctor` reported the problem.
+- **A YAML error in a memory's frontmatter gives the line of the file.** It
+  used to count from the line after the opening `---`, one less.
 
 ## [0.3.0] - 2026-11-24
 
