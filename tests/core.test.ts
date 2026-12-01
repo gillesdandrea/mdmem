@@ -1013,7 +1013,7 @@ describe("templates", () => {
   test("the memory protocol renders every placeholder and stays under one hook entry's cap", () => {
     const protocol = getMemoryProtocol(LONG_STORE);
     expect(protocol).not.toContain("{{");
-    expect(protocol).toContain("~150 characters");
+    expect(protocol).toContain("within\n150 characters");
     expect([...protocol].length).toBeLessThan(HOOK_CONTEXT_MAX_CHARS);
   });
 

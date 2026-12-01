@@ -626,9 +626,14 @@ function fileProblems(entry: LoadedMemory | BrokenMemory): string[] {
   return problems;
 }
 
+/** The length, in code points, of the pointer mdmem writes for the memory at `file`. */
+export function pointerLength(file: string, frontmatter: Frontmatter): number {
+  return [...pointerLine({ file, frontmatter })].length;
+}
+
 /** A parsed memory's problem among the others: an over-long pointer. */
 function memoryProblems(loaded: LoadedMemory): string[] {
-  const pointerChars = [...pointerLine(pointerSource(loaded))].length;
+  const pointerChars = pointerLength(loaded.file, loaded.memory.frontmatter);
   return pointerChars > POINTER_MAX_CHARS
     ? [
         `${loaded.file}: its pointer is ${pointerChars} characters, over ${POINTER_MAX_CHARS}. Shorten its description.`,

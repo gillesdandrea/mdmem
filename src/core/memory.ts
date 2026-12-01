@@ -49,6 +49,22 @@ export interface Memory {
 
 const FRONTMATTER_RE = /^---\r?\n(?<yaml>[\s\S]*?)\r?\n---\r?\n?/u;
 
+/** How to fix the quoting mistakes that make frontmatter invalid YAML. */
+const YAML_QUOTING_FIX =
+  'Fix the quoting: quote a value in full or leave it unquoted, quote a value that holds ": " or " #", and double each \' inside single quotes.';
+
+/** The frontmatter's YAML parsed; a syntax error says how to fix the quoting, its usual cause. */
+function parseFrontmatterYaml(yaml: string): unknown {
+  try {
+    return parseYaml(yaml);
+  } catch (error) {
+    throw new Error(
+      `the frontmatter is not valid YAML: ${messageOf(error).trim()}\n${YAML_QUOTING_FIX}`,
+      { cause: error }
+    );
+  }
+}
+
 export function parseMemory(raw: string): Memory {
   const match = raw.match(FRONTMATTER_RE);
   if (!match) {
@@ -56,7 +72,7 @@ export function parseMemory(raw: string): Memory {
       "Memory file is missing YAML frontmatter delimited by `---`"
     );
   }
-  const data: unknown = parseYaml(match.groups?.yaml ?? "");
+  const data = parseFrontmatterYaml(match.groups?.yaml ?? "");
   const result = frontmatterSchema.safeParse(data);
   if (!result.success) {
     // One line per problem, not zod's JSON dump: this text reaches users.

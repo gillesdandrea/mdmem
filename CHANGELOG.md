@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`memory_write` takes the memory as `name`, `description`, `type` and
+  `body`.** mdmem writes the frontmatter and quotes each value, so a colon,
+  quote or backtick in a description no longer breaks the file. Passing the
+  whole document as `content` still works, and a YAML error now says how to
+  fix the quoting.
+- **`memory_write` refuses a description too long for the index.** When the
+  memory's pointer in `MEMORY.md` would run over 150 characters, the refusal
+  gives the description's length and the longest that fits. Before, the write
+  landed and only `memory_check` reported the problem.
+
 ## [0.3.0] - 2026-11-24
 
 0.3.0 is the first release of mdmem, on npm as `@gillesdandrea/mdmem`. It

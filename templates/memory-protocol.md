@@ -40,8 +40,8 @@ written yet marks one worth writing.
 
 `MEMORY.md` is the index: one pointer per memory, `- [name](name.md) — description`.
 mdmem keeps it up to date after every save and delete, so shape it through each
-memory's `description`, short enough that the pointer stays under
-~{{pointer_max_chars}} characters.
+memory's `description`, short enough that the pointer stays within
+{{pointer_max_chars}} characters: `memory_write` refuses a longer one.
 
 ## Recall
 
@@ -86,10 +86,10 @@ the subject, and update it rather than add a duplicate.
 
 Save through the mdmem MCP tools, which guard each write against another agent's:
 
-- **New memory:** `memory_write` the whole document at `<name>.md` with
-  `if_version` set to `new`.
-- **Update:** `memory_read` it, then `memory_write` the whole updated document with
-  the version returned as `if_version`.
+- **New memory:** `memory_write` at `<name>.md` its `name`, `description`, `type`
+  and `body`, with `if_version` set to `new`; mdmem writes the frontmatter.
+- **Update:** `memory_read` it, then `memory_write` all four again, the whole
+  updated body included, with the version returned as `if_version`.
 - **Delete:** `memory_read` it, then `memory_delete` it with that version.
 - **Conflict:** when another agent changed the memory since you read it, the call is
   refused and returns the current content and version: merge your change into it and

@@ -15,6 +15,8 @@ import {
   brokenProblem,
   indexHeader,
   loadMemories,
+  POINTER_MAX_CHARS,
+  pointerLength,
   refreshIndex,
   reindex,
 } from "./check.ts";
@@ -45,7 +47,7 @@ import {
   versionOf,
 } from "./store.ts";
 import type { DocumentInfo, StoreLocation } from "./store.ts";
-import { messageOf } from "./text.ts";
+import { messageOf, oneLine } from "./text.ts";
 
 /**
  * Memory-level operations shared by both surfaces (CLI and MCP). They compose the
@@ -450,6 +452,25 @@ export function checkMemoryWrite(
   }
   assertNoSecrets(path, content);
   return frontmatter;
+}
+
+/**
+ * Refuse a memory whose pointer in the index would run over POINTER_MAX_CHARS, saying
+ * how long its description may be, so the agent writing it can fix it in one retry.
+ */
+export function assertPointerFits(
+  path: string,
+  frontmatter: Memory["frontmatter"]
+): void {
+  const length = pointerLength(path, frontmatter);
+  if (length <= POINTER_MAX_CHARS) {
+    return;
+  }
+  const descriptionChars = [...oneLine(frontmatter.description)].length;
+  const fits = descriptionChars - (length - POINTER_MAX_CHARS);
+  throw new RefusalError(
+    `Refused "${path}": its description is ${descriptionChars} characters, so its pointer in ${INDEX_FILE} would be ${length}, over ${POINTER_MAX_CHARS}. Shorten the description to ${fits} characters or fewer.`
+  );
 }
 
 /**

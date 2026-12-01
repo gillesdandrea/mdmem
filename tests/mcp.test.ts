@@ -16,11 +16,11 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 import { IGNORE_NOTE } from "../src/adapters/report.ts";
-import { reindex } from "../src/core/check.ts";
+import { POINTER_MAX_CHARS, reindex } from "../src/core/check.ts";
 import { SESSION_START_PARTS } from "../src/core/hook.ts";
 import { claudeProjectDir } from "../src/core/import.ts";
 import { projectKey } from "../src/core/key.ts";
-import { serializeMemory } from "../src/core/memory.ts";
+import { parseMemory, serializeMemory } from "../src/core/memory.ts";
 import { STORE_PAGE_SIZE } from "../src/core/operations.ts";
 import { getConsolidatePrompt } from "../src/core/protocol.ts";
 import { MemoryStore } from "../src/core/store.ts";
@@ -223,6 +223,10 @@ describe("mcp server", () => {
       expect(Object.keys(writeTool?.inputSchema.properties ?? {})).toEqual([
         "store",
         "path",
+        "name",
+        "description",
+        "type",
+        "body",
         "content",
         "if_version",
       ]);
@@ -543,6 +547,148 @@ describe("mcp server", () => {
     });
   });
 
+  test("memory_write's parse error says how to fix the YAML quoting", async () => {
+    await withServer(async ({ client, store }) => {
+      const result = await write(
+        client,
+        "note.md",
+        '---\nname: note\ndescription: "Run the stack" means `pnpm run start`\nmetadata:\n  type: project\n---\n\nx\n',
+        "new"
+      );
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain("at line 2, column 30");
+      expect(textOf(result)).toContain(
+        "Fix the quoting: quote a value in full or leave it unquoted"
+      );
+      expect(store.exists("note.md")).toBe(false);
+    });
+  });
+
+  test("memory_write takes name, description, type and body, and quotes the frontmatter itself", async () => {
+    await withServer(async ({ client, store, storeId }) => {
+      const description =
+        '"Run the stack" means `pnpm run start`: in packages/ui # kevin\'s';
+      const result = await client.callTool({
+        name: "memory_write",
+        arguments: {
+          path: "run-stack.md",
+          name: "run-stack",
+          description,
+          type: "project",
+          body: "Start it with `pnpm run start`.",
+          if_version: "new",
+        },
+      });
+      expect(result.isError).toBeFalsy();
+      expect(textOf(result)).toContain("MEMORY.md: pointer added");
+
+      const read = await client.callTool({
+        name: "memory_read",
+        arguments: { path: "run-stack.md" },
+      });
+      const { content } = read.structuredContent as { content: string };
+      expect(content).toBe(
+        serializeMemory({
+          frontmatter: {
+            name: "run-stack",
+            description,
+            metadata: { type: "project" },
+          },
+          body: "Start it with `pnpm run start`.",
+        })
+      );
+      expect(parseMemory(content).frontmatter.description).toBe(description);
+      expect(await store.view("MEMORY.md")).toContain(
+        `- [run-stack](run-stack.md) — ${description}`
+      );
+
+      const check = await client.callTool({
+        name: "memory_check",
+        arguments: { store: storeId },
+      });
+      expect(textOf(check)).toBe(
+        `Store: local, ${store.root}\n✓ 1 memory, no problems`
+      );
+    });
+  });
+
+  test("memory_write refuses a call that mixes content with the fields, or leaves a field out", async () => {
+    await withServer(async ({ client, store }) => {
+      const mixed = await client.callTool({
+        name: "memory_write",
+        arguments: {
+          path: "note.md",
+          content: memory("note", "x"),
+          name: "note",
+          if_version: "new",
+        },
+      });
+      expect(mixed.isError).toBe(true);
+      expect(textOf(mixed)).toBe(
+        'Refused "note.md": the call passes both content and name. Pass either name, description, type and body, or content alone.'
+      );
+
+      const partial = await client.callTool({
+        name: "memory_write",
+        arguments: {
+          path: "note.md",
+          name: "note",
+          description: "About note",
+          if_version: "new",
+        },
+      });
+      expect(partial.isError).toBe(true);
+      expect(textOf(partial)).toBe(
+        'Refused "note.md": type and body are missing. Pass name, description, type and body, or the whole document as content.'
+      );
+      expect(store.exists("note.md")).toBe(false);
+    });
+  });
+
+  test("memory_write refuses a description whose pointer would run over the limit, saying how long it may be", async () => {
+    await withServer(async ({ client, store, storeId }) => {
+      // "- [note](note.md) — " is 20 characters, so 136 leaves the pointer at 156
+      const description = "d".repeat(136);
+      const fields = {
+        path: "note.md",
+        name: "note",
+        type: "project",
+        body: "x",
+        if_version: "new",
+      };
+      const result = await client.callTool({
+        name: "memory_write",
+        arguments: { ...fields, description },
+      });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        `Refused "note.md": its description is 136 characters, so its pointer in MEMORY.md would be 156, over ${POINTER_MAX_CHARS}. Shorten the description to 130 characters or fewer.`
+      );
+      // content is checked the same way
+      const raw = await write(
+        client,
+        "note.md",
+        noteDescribed(description),
+        "new"
+      );
+      expect(textOf(raw)).toBe(textOf(result));
+      expect(store.exists("note.md")).toBe(false);
+
+      const fits = await client.callTool({
+        name: "memory_write",
+        arguments: { ...fields, description: "d".repeat(130) },
+      });
+      expect(fits.isError).toBeFalsy();
+      const check = await client.callTool({
+        name: "memory_check",
+        arguments: { store: storeId },
+      });
+      expect(textOf(check)).toBe(
+        `Store: local, ${store.root}\n✓ 1 memory, no problems`
+      );
+    });
+  });
+
   test("memory_write refuses a memory whose name is not its file name", async () => {
     await withServer(async ({ client, store }) => {
       const result = await write(
@@ -851,8 +997,8 @@ describe("mcp server", () => {
         memory("uses-bun", "Use bun. See [[gone]]."),
         "new"
       );
-      await write(
-        client,
+      // written by hand, since memory_write refuses an over-long pointer
+      await store.create(
         "long.md",
         serializeMemory({
           frontmatter: {
@@ -861,9 +1007,9 @@ describe("mcp server", () => {
             metadata: { type: "project" },
           },
           body: "Body.",
-        }),
-        "new"
+        })
       );
+      await reindex(store);
 
       const result = await client.callTool({
         name: "memory_check",
