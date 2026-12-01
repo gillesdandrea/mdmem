@@ -37,6 +37,12 @@ import type { StoreCreation } from "../adapters/report.ts";
 import { checkSummary, reindex } from "../core/check.ts";
 import { rootIsGitDir } from "../core/git.ts";
 import { runHook, stdinPayload } from "../core/hook.ts";
+import {
+  formatImport,
+  importMarker,
+  planClaudeImport,
+  writeImportMarker,
+} from "../core/import.ts";
 import { memoryFileFor, MEMORY_TYPES } from "../core/memory.ts";
 import type { MemoryType } from "../core/memory.ts";
 import {
@@ -655,6 +661,58 @@ async function listStores(): Promise<void> {
   }
 }
 
+const IMPORT_USAGE = "usage: mdmem import claude-code";
+
+/** The one agent whose memories mdmem imports: the only one that keeps its own per project. */
+const IMPORTED_AGENT = "claude-code";
+
+/**
+ * Import the memories Claude Code kept for the project into its store, creating the
+ * store when there is none, whether or not Claude Code is wired. Unlike the import
+ * at store creation, it runs again on every call: the store's version of a file
+ * wins, and a memory deleted from the store since is copied back and listed.
+ */
+async function cmdImport(args: string[]): Promise<void> {
+  const [agent, ...extra] = args;
+  if (agent === undefined || extra.length > 0) {
+    die(IMPORT_USAGE);
+  }
+  if (agent !== IMPORTED_AGENT) {
+    die(
+      `mdmem cannot import ${JSON.stringify(agent)}'s memories: only Claude Code keeps memories of its own per project. Run \`mdmem import claude-code\`.`
+    );
+  }
+  const cwd = process.cwd();
+  const environment = { env: process.env, home: homedir() };
+  // Planned before the store is created, so a new store gets no backup.
+  const write = await planClaudeImport(
+    storeAt(locateStore(cwd, environment.home)),
+    environment
+  );
+  // This command imports itself, so creating the store imports nothing.
+  const creation = await ensureStore(cwd, { agentImports: false });
+  reportCreation(creation);
+  const { store } = creation;
+  const result = await write();
+  if (result.sources.length > 0) {
+    await writeImportMarker(importMarker(store, environment), store);
+  }
+  for (const line of formatImport(result)) {
+    print(line);
+  }
+  for (const warning of result.warnings) {
+    warn(warning);
+  }
+  const status = await getAdapter(IMPORTED_AGENT)?.status(
+    adapterContext(cwd, store, environment.env, environment.home)
+  );
+  if (status !== undefined && !status.enabled) {
+    print(
+      "Claude Code is not enabled for mdmem, so it keeps saving to its own memory, and the store will fall behind it. Run `mdmem enable claude-code` to have it save to the store."
+    );
+  }
+}
+
 async function cmdStore(args: string[]): Promise<void> {
   const [action, ...extra] = args;
   if (extra.length > 0) {
@@ -741,6 +799,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void> | void> = {
   disable: (args) => cmdWiring(args, "disable"),
   status: () => cmdStatus(),
   store: (args) => cmdStore(args),
+  import: (args) => cmdImport(args),
   path: () => cmdPath(),
   version: () => cmdVersion(),
   "--version": () => cmdVersion(),

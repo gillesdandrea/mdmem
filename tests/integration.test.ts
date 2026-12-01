@@ -4137,7 +4137,7 @@ async function freshRepo(): Promise<{
 
 /** `fn` on a fresh `freshRepo`, removed after. */
 async function withFreshRepo(
-  fn: (repo: Awaited<ReturnType<typeof freshRepo>>) => Promise<void>
+  fn: (repo: Awaited<ReturnType<typeof freshRepo>>) => Promise<void> | void
 ): Promise<void> {
   const repo = await freshRepo();
   try {
@@ -4148,6 +4148,64 @@ async function withFreshRepo(
 }
 
 describe("scopes and store creation", () => {
+  test("import claude-code creates the home store and imports with Claude Code not enabled, imports again on every run, and hints to enable Claude Code", async () => {
+    await withFreshRepo(async ({ root, home, env }) => {
+      const dir = join(home, ".mdmem", projectKey(root));
+      const claudeEnv = { env, home } as AdapterContext;
+      await claudeMemory(
+        claudeEnv,
+        root,
+        "b.md",
+        memoryText("b", "From Claude.")
+      );
+      const hint =
+        "Claude Code is not enabled for mdmem, so it keeps saving to its own memory, and the store will fall behind it. Run `mdmem enable claude-code` to have it save to the store.\n";
+
+      const first = runCliWith(root, ["import", "claude-code"], env);
+      expect(first.err).toBe("");
+      expect(first.code).toBe(0);
+      expect(first.out).toStartWith(
+        `Created the home store at ${dir}\nCopied into the store:\n    b.md (from `
+      );
+      expect(first.out).toEndWith(hint);
+      const store = new MemoryStore(dir, root);
+      expect(await store.view("b.md")).toBe(memoryText("b", "From Claude."));
+      expect(await store.view("MEMORY.md")).toContain("(b.md)");
+      expect(existsSync(importMarker(store, claudeEnv))).toBe(true);
+
+      // a second run brings back a memory deleted since, and lists it
+      expect(runCliWith(root, ["delete", "b"], env).code).toBe(0);
+      await claudeMemory(claudeEnv, root, "c.md", memoryText("c", "Later."));
+      const second = runCliWith(root, ["import", "claude-code"], env);
+      expect(second.code).toBe(0);
+      expect(second.out).toStartWith("Backed up the store to ");
+      expect(second.out).toContain("Copied into the store:\n    b.md (from ");
+      expect(second.out).toContain("    c.md (from ");
+      expect(store.exists("b.md")).toBe(true);
+
+      // with Claude Code enabled, there is nothing to hint
+      expect(runCliWith(root, ["enable", "claude-code"], env).code).toBe(0);
+      const third = runCliWith(root, ["import", "claude-code"], env);
+      expect(third.out).toContain(
+        "Claude Code's memories are already in the store: nothing to import."
+      );
+      expect(third.out).not.toContain(hint);
+    });
+  });
+
+  test("import refuses an agent other than claude-code, and no agent", async () => {
+    await withFreshRepo(({ root, env }) => {
+      const other = runCliWith(root, ["import", "codex"], env);
+      expect(other.code).toBe(1);
+      expect(other.err).toBe(
+        'mdmem: mdmem cannot import "codex"\'s memories: only Claude Code keeps memories of its own per project. Run `mdmem import claude-code`.\n'
+      );
+      const none = runCliWith(root, ["import"], env);
+      expect(none.code).toBe(1);
+      expect(none.err).toBe("mdmem: usage: mdmem import claude-code\n");
+    });
+  });
+
   test("in a repository with no store, list and search find no memories, reads refuse, the hooks speak with the index naming the home store, and the first add creates it, importing Claude Code's memories once", async () => {
     await withFreshRepo(async ({ root, home, env }) => {
       const dir = join(home, ".mdmem", projectKey(root));

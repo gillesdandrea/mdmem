@@ -321,6 +321,15 @@ const PAGES: Record<string, CommandPage> = {
       "never: it exits 0, and an error becomes a one-line context saying why the memory could not be loaded",
     ],
   },
+  import: {
+    usage: "mdmem import claude-code",
+    about:
+      "Copy the memories Claude Code kept for the project into its store, creating the store when there is none, whether or not Claude Code is enabled for mdmem. A file the store already holds keeps the store's version, and Claude's other version is listed as left behind. Each run imports again: a memory deleted from the store since the last run is copied back and listed. Claude's directories are only read, and an existing store is backed up first.",
+    example: "mdmem import claude-code",
+    refuses: [
+      "an agent other than claude-code, the only one that keeps memories of its own per project",
+    ],
+  },
   store: {
     usage: "mdmem store [local | home | list]",
     about:
@@ -393,6 +402,10 @@ const GROUPS: readonly { heading: string; rows: readonly Row[] }[] = [
       [
         "store [local | home | list]",
         "Show the store's placement, move it, or list the home stores",
+      ],
+      [
+        "import claude-code",
+        "Import Claude Code's memories of the project into the store",
       ],
       ["doctor | check", "Check the store and the agents' wiring"],
       [

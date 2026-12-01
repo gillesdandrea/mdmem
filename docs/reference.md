@@ -216,6 +216,7 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem disable <agent…> \| --all [--project]` | Remove exactly mdmem's entries from an agent's user-wide files, or with `--project` from the repository's. It leaves the store and needs none. `--all` takes the agents found on this machine. |
 | `mdmem status` | Show the store and its placement (or the home store the first save creates), the check in one line, and each agent's wiring in each scope, entry by entry (present or missing), with the warnings and notes below. A scope with no entry present is one line, `not wired`. |
 | `mdmem store [local \| home \| list]` | Print the store's placement and path, move it to the other placement, or list every home store (see [Moving the store](#moving-the-store)). |
+| `mdmem import claude-code` | Import the memories Claude Code kept for the project, whether or not Claude Code is enabled, creating the store when there is none (see [Importing Claude Code's memories](#importing-claude-codes-memories)). |
 | `mdmem path` | Print the store directory, home or local. |
 | `mdmem version` (also `--version`, `-v`, `-V`) | Print `mdmem` and its version, the one the MCP server reports. |
 | `mdmem mcp` | Run the MCP server over stdio. |
@@ -674,6 +675,14 @@ The import runs once per user and repository. mdmem records it in
 delete the store does not bring back memories you had deleted. Delete the
 marker to import again the next time a store is created. An existing store gets
 no import.
+
+`mdmem import claude-code` runs the same import on demand, whether or not
+Claude Code is enabled. It creates the store when there is none, then merges
+into it as described above: the store's version of a file wins, and an existing
+store is backed up first. It imports on every run and ignores the marker, so a
+memory you deleted from the store comes back, listed under "Copied into the
+store". When Claude Code is not enabled, it keeps saving to its own memory, so
+the command ends by suggesting `mdmem enable claude-code`.
 
 ### Trust, subdirectories and server approval
 

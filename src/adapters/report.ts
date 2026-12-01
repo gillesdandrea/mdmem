@@ -193,20 +193,30 @@ export interface UserOptions {
   home?: string;
 }
 
+/** How a store is created: where the user's files are, and whether creating it imports the agents' memories. */
+export interface StoreOptions extends UserOptions {
+  /** False creates the store with no import, for a caller that imports itself, as `mdmem import` does. */
+  agentImports?: boolean;
+}
+
 /**
  * Create `store`, which does not exist yet, for the project of `cwd`, with its
  * project file and an index holding only its header (check.ts's indexHeader).
  * Creating it imports the memories of each agent wired in either scope that kept
- * its own: Claude Code's, once per user and project.
+ * its own: Claude Code's, once per user and project, unless `agentImports` is false.
  */
 export async function createProjectStore(
   cwd: string,
   store: MemoryStore,
-  { env = process.env, home = homedir() }: UserOptions = {}
+  {
+    env = process.env,
+    home = homedir(),
+    agentImports = true,
+  }: StoreOptions = {}
 ): Promise<StoreCreation> {
   const ctx = adapterContext(cwd, store, env, home);
   // Planned before the store exists, so the import takes no backup of it.
-  const imports = await importers(ctx);
+  const imports = agentImports ? await importers(ctx) : [];
   const plans: PlannedMemoryImport[] = await Promise.all(
     imports.map((importMemories) => importMemories({ store, env, home }))
   );
@@ -236,7 +246,7 @@ export async function createProjectStore(
  */
 export async function ensureStore(
   cwd: string,
-  options: UserOptions = {}
+  options: StoreOptions = {}
 ): Promise<StoreCreation> {
   const location = locateStore(cwd, options.home ?? homedir());
   const store = storeAt(location);
