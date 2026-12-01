@@ -20,12 +20,14 @@ import {
 } from "../adapters/report.ts";
 import type { StoreCreation } from "../adapters/report.ts";
 import { INDEX_CHANGES, INDEX_FILE } from "../core/check.ts";
+import { MEMORY_TYPES } from "../core/memory.ts";
 import {
   assertStoreId,
   checkMemoryWrite,
   deleteDocument,
   describeStore,
   listDocuments,
+  memoryDocument,
   openStore,
   readDocument,
   searchMemories,
@@ -35,6 +37,7 @@ import {
 import type {
   VersionedDocument,
   VersionedWriteResult,
+  MemoryInput,
   WriteResult,
 } from "../core/operations.ts";
 import { getConsolidatePrompt } from "../core/protocol.ts";
@@ -49,7 +52,7 @@ import {
   VersionConflictError,
 } from "../core/store.ts";
 import type { MemoryStore } from "../core/store.ts";
-import { messageOf } from "../core/text.ts";
+import { andList, messageOf } from "../core/text.ts";
 
 /**
  * MCP surface over the project's shared store, home or local (ADR 0005), for agents that would rather call
@@ -187,6 +190,50 @@ function writeText(
   { file, warnings }: WriteResult
 ): CallToolResult {
   return text([`${verb} ${file}`, ...warningLines(warnings)].join("\n"));
+}
+
+/** What memory_write takes for the memory itself: its fields, or the whole document as content. */
+type WrittenMemory = Partial<MemoryInput> & { content?: string };
+
+/** The fields memory_write needs to write the frontmatter itself; name defaults to the path's. */
+const REQUIRED_FIELDS = ["description", "type", "body"] as const;
+
+/** Every field of the memory, the one form memory_write refuses to mix with content. */
+const MEMORY_FIELDS = ["name", ...REQUIRED_FIELDS] as const;
+
+/** A memory path's `.md` extension. */
+const MD_EXTENSION_RE = /\.md$/u;
+
+/**
+ * The document memory_write stores at `path`: `content` as given, or the fields
+ * serialized as valid YAML frontmatter. Mixing the two forms, or leaving a required
+ * field out, is refused with the arguments to pass instead.
+ */
+function writtenContent(path: string, memory: WrittenMemory): string {
+  if (memory.content !== undefined) {
+    const given = MEMORY_FIELDS.filter((field) => memory[field] !== undefined);
+    if (given.length > 0) {
+      throw new RefusalError(
+        `Refused "${path}": the call passes both content and ${andList(given)}. Pass either the memory's fields or content, not both.`
+      );
+    }
+    return memory.content;
+  }
+  const {
+    name = path.replace(MD_EXTENSION_RE, ""),
+    description,
+    type,
+    body,
+  } = memory;
+  if (description !== undefined && type !== undefined && body !== undefined) {
+    return memoryDocument({ name, description, type, body }).content;
+  }
+  const missing = REQUIRED_FIELDS.filter(
+    (field) => memory[field] === undefined
+  );
+  throw new RefusalError(
+    `Refused "${path}": ${andList(missing)} ${missing.length === 1 ? "is" : "are"} missing. Pass description, type and body, or the whole document as content.`
+  );
 }
 
 const ifVersionParam = z
@@ -475,25 +522,47 @@ export async function startMcpServer(): Promise<void> {
     "memory_write",
     {
       ...titled("Write a memory document", "change"),
-      description:
-        "Create or update a memory document with full content, in the memory store named by store (call memory_list with no arguments to see it; omitted means the project's store). With no store yet, the first memory_write creates it, the home store under ~/.mdmem/ unless the project has a local .mdmem/, and the result says which. Overwrites if the path already exists: content replaces the ENTIRE document — this is not an append or a patch. Include every existing line you intend to keep; any line you omit is deleted. The content is a memory — YAML frontmatter with name, description and metadata.type (user, feedback, project or reference), then the body — and its name must equal the path without .md, in kebab-case or snake_case. mdmem keeps MEMORY.md up to date from the memories, so it cannot be written. Use this to save durable knowledge about the project and how to work in it — not transient task state. Always pass if_version: the version token from your most recent memory_read or memory_write of this path, or the literal word new (without quotes) for a file that does not yet exist. The listing shows paths but not version tokens, so for any file already there you must memory_read it first. Writes with if_version=new to an existing path are rejected so you can't overwrite content you haven't seen. Both the rejection and a version conflict return the current content and version so you can merge and retry. The result includes the new version token for follow-up writes, and what the write did to the memory's pointer in MEMORY.md: pointer added, pointer updated or unchanged. Never write secrets or credentials into a memory — the store is shared with every agent on the project, and content that looks like it holds an API key, token, private key or password is refused.",
+      description: `Create or update a memory document, in the memory store named by store (call memory_list with no arguments to see it; omitted means the project's store). With no store yet, the first memory_write creates it, the home store under ~/.mdmem/ unless the project has a local .mdmem/, and the result says which. Pass the memory as description, type and body, and optionally name: mdmem writes them as valid YAML frontmatter, so any character is safe in them. description is one short line: it becomes the memory's pointer in MEMORY.md. In place of those fields, content may carry the whole document, YAML frontmatter then the body, for a memory whose frontmatter holds other fields. Overwrites if the path already exists: the write replaces the ENTIRE document — this is not an append or a patch. Include every existing line you intend to keep; any line you omit is deleted. mdmem keeps MEMORY.md up to date from the memories, so it cannot be written. Use this to save durable knowledge about the project and how to work in it — not transient task state. Always pass if_version: the version token from your most recent memory_read or memory_write of this path, or the literal word new (without quotes) for a file that does not yet exist. The listing shows paths but not version tokens, so for any file already there you must memory_read it first. Writes with if_version=new to an existing path are rejected so you can't overwrite content you haven't seen. Both the rejection and a version conflict return the current content and version so you can merge and retry. The result includes the new version token for follow-up writes, and what the write did to the memory's pointer in MEMORY.md: pointer added, pointer updated or unchanged. Never write secrets or credentials into a memory — the store is shared with every agent on the project, and content that looks like it holds an API key, token, private key or password is refused.`,
       inputSchema: z.object({
         store: storeParam,
         path: z
           .string()
-          .describe("the memory's path in the store: <name>.md, no directory"),
+          .describe(
+            "the memory's path in the store: <name>.md, no directory, the name in kebab-case or snake_case"
+          ),
+        name: z
+          .string()
+          .optional()
+          .describe(
+            "the memory's name, equal to the path without .md; omitted, it is taken from the path"
+          ),
+        description: z
+          .string()
+          .optional()
+          .describe(
+            "one specific line saying what the memory holds; it decides whether a later session opens it"
+          ),
+        type: z.enum(MEMORY_TYPES).optional().describe("the memory's type"),
+        body: z
+          .string()
+          .optional()
+          .describe("the memory's Markdown body, with no frontmatter"),
         content: z
           .string()
-          .describe("the whole document: frontmatter, then the body"),
+          .optional()
+          .describe(
+            "in place of the fields above: the whole document, YAML frontmatter then the body"
+          ),
         if_version: ifVersionParam,
       }),
       outputSchema: savedOutput,
     },
     // The first write creates the store the rule names, the home store unless a local one exists (ADR 0005); a refused one creates nothing.
-    ({ store: id, path, content, if_version: ifVersion }) =>
+    ({ store: id, path, if_version: ifVersion, ...memory }) =>
       asResult(async () => {
         const location = locateStore(process.cwd());
         assertStoreId(storeAt(location), id);
+        const content = writtenContent(path, memory);
         checkMemoryWrite(path, content);
         // With no store, no document exists yet, so only a write with if_version new can succeed.
         if (!location.exists && ifVersion !== NEW_FILE_VERSION) {

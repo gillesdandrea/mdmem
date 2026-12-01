@@ -31,6 +31,7 @@ import { parseMemory, serializeMemory } from "../src/core/memory.ts";
 import type { Memory, MemoryType } from "../src/core/memory.ts";
 import type { MemoryInput } from "../src/core/operations.ts";
 import {
+  checkMemoryWrite,
   createStore,
   deleteDocument,
   removeMemory,
@@ -312,7 +313,7 @@ describe("memory operations", () => {
     await expect(
       writeDocument(store, "uses_bun.md", content, "new")
     ).rejects.toThrow(
-      'Refused "uses_bun.md": its name is "Uses bun, always", but a memory\'s name must equal its file name without .md ("uses_bun")'
+      'Refused "uses_bun.md": its name is "Uses bun, always", but a memory\'s name must equal its file name without .md. Set the name to "uses_bun".'
     );
     expect(store.exists("uses_bun.md")).toBe(false);
   });
@@ -321,11 +322,24 @@ describe("memory operations", () => {
     await expect(
       writeDocument(store, "My Note.md", memoryText("My Note"), "new")
     ).rejects.toThrow(
-      'Refused "My Note.md": mdmem writes only memories named in kebab-case or snake_case (lowercase letters and digits, words joined by - or _), and "My Note" is neither'
+      'Refused "My Note.md": mdmem writes only memories named in kebab-case or snake_case (lowercase letters and digits, words joined by - or _), and "My Note" is neither. Write it at "my-note.md" instead.'
     );
     await expect(
       writeDocument(store, "Foo.md", memoryText("foo"), "new")
-    ).rejects.toThrow(/"Foo" is neither$/u);
+    ).rejects.toThrow(/"Foo" is neither\. Write it at "foo\.md" instead\.$/u);
+  });
+
+  test("checkMemoryWrite refuses invalid frontmatter on one line, with the file's line, and the quoting fix only for a quoting mistake", () => {
+    const quoting =
+      '---\r\nname: note\r\ndescription: "Run it" now\r\nmetadata:\r\n  type: project\r\n---\r\n\r\nx\r\n';
+    expect(() => checkMemoryWrite("note.md", quoting)).toThrow(
+      'note.md does not parse: the frontmatter is not valid YAML: Unexpected scalar at node end at line 3, column 23. Fix the quoting: quote a value in full or leave it unquoted, quote a value that holds ": " or " #", and double each \' inside single quotes.'
+    );
+    const duplicate =
+      "---\nname: note\nname: note\ndescription: d\nmetadata:\n  type: project\n---\n\nx\n";
+    expect(() => checkMemoryWrite("note.md", duplicate)).toThrow(
+      /^note\.md does not parse: the frontmatter is not valid YAML: Map keys must be unique at line 3, column 1$/u
+    );
   });
 
   // Regression test for mdmem-beh.12: memory.md opens MEMORY.md on a case-insensitive filesystem.
@@ -918,12 +932,10 @@ describe("check", () => {
     ]);
   });
 
-  test("reports a pointer over 150 characters, naming its memory", async () => {
-    await seedMemories(store, 1, "x".repeat(140));
+  test("a long description is no problem: only the index as a whole has a limit", async () => {
+    await seedMemories(store, 1, "x".repeat(400));
     await reindex(store);
-    expect(await problemsOf(store)).toEqual([
-      "m-0.md: its pointer is 158 characters, over 150. Shorten its description.",
-    ]);
+    expect(await problemsOf(store)).toEqual([]);
   });
 
   test("notes a link that matches neither a memory's name nor a file name as a memory not written yet, not a problem", async () => {
@@ -1013,7 +1025,7 @@ describe("templates", () => {
   test("the memory protocol renders every placeholder and stays under one hook entry's cap", () => {
     const protocol = getMemoryProtocol(LONG_STORE);
     expect(protocol).not.toContain("{{");
-    expect(protocol).toContain("~150 characters");
+    expect(protocol).toContain("one short line, with the detail in the body");
     expect([...protocol].length).toBeLessThan(HOOK_CONTEXT_MAX_CHARS);
   });
 

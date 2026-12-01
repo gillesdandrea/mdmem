@@ -3,7 +3,6 @@ import {
   INDEX_FILE,
   loadMemories,
   memoryPointer,
-  POINTER_MAX_CHARS,
   pointerTarget,
 } from "./check.ts";
 import { rankDocuments } from "./search.ts";
@@ -91,12 +90,15 @@ function deltaOf(previous: Snapshot, current: Snapshot): Delta {
   };
 }
 
-/** `line` cut to POINTER_MAX_CHARS, so no pointer crowds the others out of the block. */
+/** The most characters a pointer takes in the block: a display limit, not a rule on memories. */
+const RECALL_POINTER_MAX_CHARS = 150;
+
+/** `line` cut to RECALL_POINTER_MAX_CHARS, so no pointer crowds the others out of the block. */
 function clipped(line: string): string {
   const chars = [...line];
-  return chars.length <= POINTER_MAX_CHARS
+  return chars.length <= RECALL_POINTER_MAX_CHARS
     ? line
-    : `${chars.slice(0, POINTER_MAX_CHARS - 1).join("")}…`;
+    : `${chars.slice(0, RECALL_POINTER_MAX_CHARS - 1).join("")}…`;
 }
 
 /** Each memory's pointer as the index spells it, the first line pointing at it. */

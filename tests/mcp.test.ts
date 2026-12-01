@@ -20,7 +20,7 @@ import { reindex } from "../src/core/check.ts";
 import { SESSION_START_PARTS } from "../src/core/hook.ts";
 import { claudeProjectDir } from "../src/core/import.ts";
 import { projectKey } from "../src/core/key.ts";
-import { serializeMemory } from "../src/core/memory.ts";
+import { parseMemory, serializeMemory } from "../src/core/memory.ts";
 import { STORE_PAGE_SIZE } from "../src/core/operations.ts";
 import { getConsolidatePrompt } from "../src/core/protocol.ts";
 import { MemoryStore } from "../src/core/store.ts";
@@ -223,6 +223,10 @@ describe("mcp server", () => {
       expect(Object.keys(writeTool?.inputSchema.properties ?? {})).toEqual([
         "store",
         "path",
+        "name",
+        "description",
+        "type",
+        "body",
         "content",
         "if_version",
       ]);
@@ -543,6 +547,142 @@ describe("mcp server", () => {
     });
   });
 
+  test("memory_write's parse error says how to fix the YAML quoting", async () => {
+    await withServer(async ({ client, store }) => {
+      const result = await write(
+        client,
+        "note.md",
+        '---\nname: note\ndescription: "Run the stack" means `pnpm run start`\nmetadata:\n  type: project\n---\n\nx\n',
+        "new"
+      );
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'note.md does not parse: the frontmatter is not valid YAML: Unexpected scalar at node end at line 3, column 30. Fix the quoting: quote a value in full or leave it unquoted, quote a value that holds ": " or " #", and double each \' inside single quotes.'
+      );
+      expect(store.exists("note.md")).toBe(false);
+    });
+  });
+
+  test("memory_write takes name, description, type and body, and quotes the frontmatter itself", async () => {
+    await withServer(async ({ client, store, storeId }) => {
+      const description =
+        '"Run the stack" means `pnpm run start`: in packages/ui # kevin\'s';
+      const result = await client.callTool({
+        name: "memory_write",
+        arguments: {
+          path: "run-stack.md",
+          name: "run-stack",
+          description,
+          type: "project",
+          body: "Start it with `pnpm run start`.",
+          if_version: "new",
+        },
+      });
+      expect(result.isError).toBeFalsy();
+      expect(textOf(result)).toContain("MEMORY.md: pointer added");
+
+      const read = await client.callTool({
+        name: "memory_read",
+        arguments: { path: "run-stack.md" },
+      });
+      const { content } = read.structuredContent as { content: string };
+      expect(content).toBe(
+        serializeMemory({
+          frontmatter: {
+            name: "run-stack",
+            description,
+            metadata: { type: "project" },
+          },
+          body: "Start it with `pnpm run start`.",
+        })
+      );
+      expect(parseMemory(content).frontmatter.description).toBe(description);
+      expect(await store.view("MEMORY.md")).toContain(
+        `- [run-stack](run-stack.md) — ${description}`
+      );
+
+      const check = await client.callTool({
+        name: "memory_check",
+        arguments: { store: storeId },
+      });
+      expect(textOf(check)).toBe(
+        `Store: local, ${store.root}\n✓ 1 memory, no problems`
+      );
+    });
+  });
+
+  test("memory_write refuses a call that mixes content with the fields, or leaves a field out", async () => {
+    await withServer(async ({ client, store }) => {
+      const mixed = await client.callTool({
+        name: "memory_write",
+        arguments: {
+          path: "note.md",
+          content: memory("note", "x"),
+          name: "note",
+          if_version: "new",
+        },
+      });
+      expect(mixed.isError).toBe(true);
+      expect(textOf(mixed)).toBe(
+        'Refused "note.md": the call passes both content and name. Pass either the memory\'s fields or content, not both.'
+      );
+
+      const partial = await client.callTool({
+        name: "memory_write",
+        arguments: {
+          path: "note.md",
+          name: "note",
+          description: "About note",
+          if_version: "new",
+        },
+      });
+      expect(partial.isError).toBe(true);
+      expect(textOf(partial)).toBe(
+        'Refused "note.md": type and body are missing. Pass description, type and body, or the whole document as content.'
+      );
+      expect(store.exists("note.md")).toBe(false);
+    });
+  });
+
+  test("memory_write without name takes it from the path", async () => {
+    await withServer(async ({ client, store }) => {
+      const result = await client.callTool({
+        name: "memory_write",
+        arguments: {
+          path: "note.md",
+          description: "About note",
+          type: "project",
+          body: "x",
+          if_version: "new",
+        },
+      });
+      expect(result.isError).toBeFalsy();
+      expect(await store.view("note.md")).toBe(memory("note", "x"));
+    });
+  });
+
+  test("memory_write takes a long description, and memory_check finds no problem with it", async () => {
+    await withServer(async ({ client, store, storeId }) => {
+      const result = await client.callTool({
+        name: "memory_write",
+        arguments: {
+          path: "note.md",
+          description: "d".repeat(400),
+          type: "project",
+          body: "x",
+          if_version: "new",
+        },
+      });
+      expect(result.isError).toBeFalsy();
+      const check = await client.callTool({
+        name: "memory_check",
+        arguments: { store: storeId },
+      });
+      expect(textOf(check)).toBe(
+        `Store: local, ${store.root}\n✓ 1 memory, no problems`
+      );
+    });
+  });
   test("memory_write refuses a memory whose name is not its file name", async () => {
     await withServer(async ({ client, store }) => {
       const result = await write(
@@ -851,19 +991,19 @@ describe("mcp server", () => {
         memory("uses-bun", "Use bun. See [[gone]]."),
         "new"
       );
-      await write(
-        client,
+      // written by hand, since memory_write refuses a name that differs from its file
+      await store.create(
         "long.md",
         serializeMemory({
           frontmatter: {
-            name: "long",
-            description: "x".repeat(150),
+            name: "Long one",
+            description: "About long",
             metadata: { type: "project" },
           },
           body: "Body.",
-        }),
-        "new"
+        })
       );
+      await reindex(store);
 
       const result = await client.callTool({
         name: "memory_check",
@@ -871,7 +1011,7 @@ describe("mcp server", () => {
       });
       expect(result.isError).toBeFalsy();
       expect(textOf(result)).toBe(
-        `Store: local, ${store.root}\nFound 1 problem:\n  - long.md: its pointer is 170 characters, over 150. Shorten its description.\nnote: uses-bun.md links [[gone]], not written yet`
+        `Store: local, ${store.root}\nFound 1 problem:\n  - long.md: its name is "Long one", which differs from the file name. Set the name to "long", or rename the file.\nnote: uses-bun.md links [[gone]], not written yet`
       );
     });
   });

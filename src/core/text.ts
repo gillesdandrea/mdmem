@@ -15,6 +15,13 @@ export function oneLine(text: string): string {
   return text.replaceAll(WHITESPACE_RE, " ").trim();
 }
 
+/** `items` as a sentence lists them: a, b and c. */
+export function andList(items: readonly string[]): string {
+  return items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+
 /** The line ending `content` uses: CRLF when it holds one, else LF. */
 export function lineEndingOf(content: string): string {
   return content.includes("\r\n") ? "\r\n" : "\n";

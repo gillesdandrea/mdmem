@@ -68,9 +68,8 @@ Keep the whole index under about {{index_max_chars}} characters, the size a
 session-start hook can inject; a save warns as it nears that limit, and
 `memory_check` (or `mdmem check`) reports an index over it.
 
-- Shorten the description of any memory whose pointer runs past
-  ~{{pointer_max_chars}} characters, and move the detail into its body
-  (`memory_check` names them)
+- Shorten any description longer than one short line, and move the detail into
+  its body
 - Delete memories that are now stale, wrong, or superseded; their pointers go with
   them
 - Resolve contradictions — if two memories disagree, fix the wrong one
