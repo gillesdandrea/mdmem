@@ -15,8 +15,6 @@ import {
   brokenProblem,
   indexHeader,
   loadMemories,
-  POINTER_MAX_CHARS,
-  pointerLength,
   refreshIndex,
   reindex,
 } from "./check.ts";
@@ -49,7 +47,7 @@ import {
   versionOf,
 } from "./store.ts";
 import type { DocumentInfo, StoreLocation } from "./store.ts";
-import { messageOf, oneLine } from "./text.ts";
+import { messageOf } from "./text.ts";
 
 /**
  * Memory-level operations shared by both surfaces (CLI and MCP). They compose the
@@ -446,41 +444,11 @@ function kebabCase(name: string): string {
   );
 }
 
-/** `count` characters, in words. */
-function characters(count: number): string {
-  return `${count} character${count === 1 ? "" : "s"}`;
-}
-
-/**
- * Refuse a memory whose pointer in the index would run over POINTER_MAX_CHARS, saying
- * how long its description may be, or that its name is too long for any, so the
- * writer can fix it in one retry.
- */
-function assertPointerFits(
-  path: string,
-  frontmatter: Memory["frontmatter"]
-): void {
-  const length = pointerLength({ file: path, frontmatter });
-  if (length <= POINTER_MAX_CHARS) {
-    return;
-  }
-  const descriptionChars = [...oneLine(frontmatter.description)].length;
-  const fits = POINTER_MAX_CHARS - (length - descriptionChars);
-  const fix =
-    fits > 0
-      ? `Shorten the description to ${characters(fits)} or fewer.`
-      : `Shorten the name: it leaves no room for a description.`;
-  throw new RefusalError(
-    `Refused "${path}": its description is ${characters(descriptionChars)}, so its pointer in ${INDEX_FILE} would be ${length}, over ${POINTER_MAX_CHARS}. ${fix}`
-  );
-}
-
 /**
  * Refuse a memory write that no store would take, before touching any: the content
- * must parse as a memory named after its file, in kebab-case or snake_case, with a
- * pointer that fits the index, and hold no secret. Returns the memory's frontmatter.
- * A caller that creates the store on the write checks it first, so a refused write
- * creates nothing.
+ * must parse as a memory named after its file, in kebab-case or snake_case, and
+ * hold no secret. Returns the memory's frontmatter. A caller that creates the
+ * store on the write checks it first, so a refused write creates nothing.
  */
 export function checkMemoryWrite(
   path: string,
@@ -500,7 +468,6 @@ export function checkMemoryWrite(
       `Refused "${path}": its name is "${name}", but a memory's name must equal its file name without .md. Set the name to "${expected}".`
     );
   }
-  assertPointerFits(path, frontmatter);
   assertNoSecrets(path, content);
   return frontmatter;
 }

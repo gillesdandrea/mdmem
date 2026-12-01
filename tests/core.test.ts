@@ -16,7 +16,6 @@ import {
   checkStore,
   checkSummary,
   formatCheck,
-  POINTER_MAX_CHARS,
   reindex,
 } from "../src/core/check.ts";
 import { HOOK_CONTEXT_MAX_CHARS, stdinPayload } from "../src/core/hook.ts";
@@ -328,17 +327,6 @@ describe("memory operations", () => {
     await expect(
       writeDocument(store, "Foo.md", memoryText("foo"), "new")
     ).rejects.toThrow(/"Foo" is neither\. Write it at "foo\.md" instead\.$/u);
-  });
-
-  test("checkMemoryWrite asks for a shorter name when the name alone leaves no room for a description", () => {
-    const name = "n".repeat(75);
-    const content = serializeMemory({
-      frontmatter: { name, description: "d", metadata: { type: "project" } },
-      body: "x",
-    });
-    expect(() => checkMemoryWrite(`${name}.md`, content)).toThrow(
-      `Refused "${name}.md": its description is 1 character, so its pointer in MEMORY.md would be 163, over ${POINTER_MAX_CHARS}. Shorten the name: it leaves no room for a description.`
-    );
   });
 
   test("checkMemoryWrite refuses invalid frontmatter on one line, with the file's line, and the quoting fix only for a quoting mistake", () => {
@@ -944,12 +932,10 @@ describe("check", () => {
     ]);
   });
 
-  test("reports a pointer over 150 characters, naming its memory", async () => {
-    await seedMemories(store, 1, "x".repeat(140));
+  test("a long description is no problem: only the index as a whole has a limit", async () => {
+    await seedMemories(store, 1, "x".repeat(400));
     await reindex(store);
-    expect(await problemsOf(store)).toEqual([
-      "m-0.md: its pointer is 158 characters, over 150. Shorten its description.",
-    ]);
+    expect(await problemsOf(store)).toEqual([]);
   });
 
   test("notes a link that matches neither a memory's name nor a file name as a memory not written yet, not a problem", async () => {
@@ -1039,7 +1025,7 @@ describe("templates", () => {
   test("the memory protocol renders every placeholder and stays under one hook entry's cap", () => {
     const protocol = getMemoryProtocol(LONG_STORE);
     expect(protocol).not.toContain("{{");
-    expect(protocol).toContain("within\n150 characters");
+    expect(protocol).toContain("one short line, with the detail in the body");
     expect([...protocol].length).toBeLessThan(HOOK_CONTEXT_MAX_CHARS);
   });
 

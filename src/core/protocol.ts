@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { INDEX_MAX_CHARS, POINTER_MAX_CHARS } from "./check.ts";
+import { INDEX_MAX_CHARS } from "./check.ts";
 import { PACKAGE_ROOT } from "./package-root.ts";
 
 /**
@@ -61,7 +61,6 @@ function renderTemplate(
 /** The index limits both templates state. */
 function indexLimits(): Record<string, string> {
   return {
-    pointer_max_chars: String(POINTER_MAX_CHARS),
     index_max_chars: INDEX_MAX_CHARS.toLocaleString("en-US"),
   };
 }

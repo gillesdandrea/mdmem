@@ -41,12 +41,7 @@ import {
   checkProject,
   projectStatus,
 } from "../src/adapters/report.ts";
-import {
-  checkSummary,
-  INDEX_MAX_CHARS,
-  POINTER_MAX_CHARS,
-  reindex,
-} from "../src/core/check.ts";
+import { checkSummary, INDEX_MAX_CHARS, reindex } from "../src/core/check.ts";
 import {
   HOOK_CONTEXT_MAX_CHARS,
   SESSION_START_PARTS,
@@ -1474,45 +1469,6 @@ describe("cli", () => {
       const copy = edit.err.match(EDIT_KEPT_RE)?.groups?.copy ?? "";
       expect(copy).toMatch(/[/\\]mdmem-[^/\\]+[/\\]m-0\.md$/u);
       expect(await readFile(copy, "utf-8")).toBe("no frontmatter\n");
-      await rm(dirname(copy), { recursive: true, force: true });
-    });
-  });
-
-  test("add and edit refuse a description whose pointer would run over the index's limit", async () => {
-    await withCliProject(async (root, store) => {
-      await seedMemories(store, 1);
-      const before = await store.view("m-0.md");
-      // "- [m-1](m-1.md) — " is 18 characters, so 140 leaves the pointer at 158
-      const description = "d".repeat(140);
-      const add = runCli(
-        root,
-        "add",
-        "--type",
-        "project",
-        "--name",
-        "m-1",
-        "--description",
-        description,
-        "--body",
-        "x"
-      );
-      expect(add.code).toBe(1);
-      expect(add.err).toBe(
-        `mdmem: Refused "m-1.md": its description is 140 characters, so its pointer in MEMORY.md would be 158, over ${POINTER_MAX_CHARS}. Shorten the description to 132 characters or fewer.\n`
-      );
-      expect(store.exists("m-1.md")).toBe(false);
-
-      const long = await editorScript(
-        root,
-        `printf -- '---\\nname: m-0\\ndescription: ${description}\\nmetadata:\\n  type: project\\n---\\n\\nx\\n' > "$1"`
-      );
-      const edit = runEdit(root, long, "m-0");
-      expect(edit.code).toBe(1);
-      expect(edit.err).toStartWith(
-        `mdmem: Refused "m-0.md": its description is 140 characters, so its pointer in MEMORY.md would be 158`
-      );
-      expect(await store.view("m-0.md")).toBe(before);
-      const copy = edit.err.match(EDIT_KEPT_RE)?.groups?.copy ?? "";
       await rm(dirname(copy), { recursive: true, force: true });
     });
   });

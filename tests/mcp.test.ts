@@ -16,7 +16,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 import { IGNORE_NOTE } from "../src/adapters/report.ts";
-import { POINTER_MAX_CHARS, reindex } from "../src/core/check.ts";
+import { reindex } from "../src/core/check.ts";
 import { SESSION_START_PARTS } from "../src/core/hook.ts";
 import { claudeProjectDir } from "../src/core/import.ts";
 import { projectKey } from "../src/core/key.ts";
@@ -661,40 +661,19 @@ describe("mcp server", () => {
     });
   });
 
-  test("memory_write refuses a description whose pointer would run over the limit, saying how long it may be", async () => {
+  test("memory_write takes a long description, and memory_check finds no problem with it", async () => {
     await withServer(async ({ client, store, storeId }) => {
-      // "- [note](note.md) — " is 20 characters, so 136 leaves the pointer at 156
-      const description = "d".repeat(136);
-      const fields = {
-        path: "note.md",
-        name: "note",
-        type: "project",
-        body: "x",
-        if_version: "new",
-      };
       const result = await client.callTool({
         name: "memory_write",
-        arguments: { ...fields, description },
+        arguments: {
+          path: "note.md",
+          description: "d".repeat(400),
+          type: "project",
+          body: "x",
+          if_version: "new",
+        },
       });
-      expect(result.isError).toBe(true);
-      expect(textOf(result)).toBe(
-        `Refused "note.md": its description is 136 characters, so its pointer in MEMORY.md would be 156, over ${POINTER_MAX_CHARS}. Shorten the description to 130 characters or fewer.`
-      );
-      // content is checked the same way
-      const raw = await write(
-        client,
-        "note.md",
-        noteDescribed(description),
-        "new"
-      );
-      expect(textOf(raw)).toBe(textOf(result));
-      expect(store.exists("note.md")).toBe(false);
-
-      const fits = await client.callTool({
-        name: "memory_write",
-        arguments: { ...fields, description: "d".repeat(130) },
-      });
-      expect(fits.isError).toBeFalsy();
+      expect(result.isError).toBeFalsy();
       const check = await client.callTool({
         name: "memory_check",
         arguments: { store: storeId },
@@ -704,7 +683,6 @@ describe("mcp server", () => {
       );
     });
   });
-
   test("memory_write refuses a memory whose name is not its file name", async () => {
     await withServer(async ({ client, store }) => {
       const result = await write(
@@ -1013,13 +991,13 @@ describe("mcp server", () => {
         memory("uses-bun", "Use bun. See [[gone]]."),
         "new"
       );
-      // written by hand, since memory_write refuses an over-long pointer
+      // written by hand, since memory_write refuses a name that differs from its file
       await store.create(
         "long.md",
         serializeMemory({
           frontmatter: {
-            name: "long",
-            description: "x".repeat(150),
+            name: "Long one",
+            description: "About long",
             metadata: { type: "project" },
           },
           body: "Body.",
@@ -1033,7 +1011,7 @@ describe("mcp server", () => {
       });
       expect(result.isError).toBeFalsy();
       expect(textOf(result)).toBe(
-        `Store: local, ${store.root}\nFound 1 problem:\n  - long.md: its pointer is 170 characters, over 150. Shorten its description.\nnote: uses-bun.md links [[gone]], not written yet`
+        `Store: local, ${store.root}\nFound 1 problem:\n  - long.md: its name is "Long one", which differs from the file name. Set the name to "long", or rename the file.\nnote: uses-bun.md links [[gone]], not written yet`
       );
     });
   });

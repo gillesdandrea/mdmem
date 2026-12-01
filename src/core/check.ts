@@ -29,8 +29,6 @@ export const INDEX_FILE = "MEMORY.md";
 export const INDEX_MAX_CHARS = 9500;
 /** An index at or past this fraction of its limit is near it, and a write warns. */
 const INDEX_NEAR_FRACTION = 0.9;
-/** Claude Code keeps each pointer to one line under about this many characters. */
-export const POINTER_MAX_CHARS = 150;
 
 /**
  * The header of the index of a store mdmem creates for the project at `project`:
@@ -169,7 +167,7 @@ export async function loadMemories(store: MemoryStore): Promise<MemoryLoad> {
 }
 
 /** What a pointer is made from: a memory's file and its frontmatter. */
-export interface PointerSource {
+interface PointerSource {
   file: string;
   frontmatter: Frontmatter;
 }
@@ -626,21 +624,6 @@ function fileProblems(entry: LoadedMemory | BrokenMemory): string[] {
   return problems;
 }
 
-/** The length, in code points, of the pointer mdmem writes for a memory. */
-export function pointerLength(source: PointerSource): number {
-  return [...pointerLine(source)].length;
-}
-
-/** A parsed memory's problem among the others: an over-long pointer. */
-function memoryProblems(loaded: LoadedMemory): string[] {
-  const pointerChars = pointerLength(pointerSource(loaded));
-  return pointerChars > POINTER_MAX_CHARS
-    ? [
-        `${loaded.file}: its pointer is ${pointerChars} characters, over ${POINTER_MAX_CHARS}. Shorten its description.`,
-      ]
-    : [];
-}
-
 /** A parsed memory's notes: each memory not written yet that it links, once, which marks one worth writing. */
 function memoryNotes(
   loaded: LoadedMemory,
@@ -692,7 +675,6 @@ export async function checkStore(store: MemoryStore): Promise<Check> {
   const indexOverLimit = capacity?.over ?? false;
   const problems = [
     ...entries.flatMap(fileProblems),
-    ...memories.flatMap(memoryProblems),
     ...stale,
     ...(indexOverLimit && capacity ? [capacity.message] : []),
   ];

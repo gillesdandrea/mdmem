@@ -40,8 +40,7 @@ written yet marks one worth writing.
 
 `MEMORY.md` is the index: one pointer per memory, `- [name](name.md) — description`.
 mdmem keeps it up to date after every save and delete, so shape it through each
-memory's `description`, short enough that the pointer stays within
-{{pointer_max_chars}} characters: `memory_write` refuses a longer one.
+memory's `description`: one short line, with the detail in the body.
 
 ## Recall
 
