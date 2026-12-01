@@ -169,7 +169,7 @@ export async function loadMemories(store: MemoryStore): Promise<MemoryLoad> {
 }
 
 /** What a pointer is made from: a memory's file and its frontmatter. */
-interface PointerSource {
+export interface PointerSource {
   file: string;
   frontmatter: Frontmatter;
 }
@@ -626,14 +626,14 @@ function fileProblems(entry: LoadedMemory | BrokenMemory): string[] {
   return problems;
 }
 
-/** The length, in code points, of the pointer mdmem writes for the memory at `file`. */
-export function pointerLength(file: string, frontmatter: Frontmatter): number {
-  return [...pointerLine({ file, frontmatter })].length;
+/** The length, in code points, of the pointer mdmem writes for a memory. */
+export function pointerLength(source: PointerSource): number {
+  return [...pointerLine(source)].length;
 }
 
 /** A parsed memory's problem among the others: an over-long pointer. */
 function memoryProblems(loaded: LoadedMemory): string[] {
-  const pointerChars = pointerLength(loaded.file, loaded.memory.frontmatter);
+  const pointerChars = pointerLength(pointerSource(loaded));
   return pointerChars > POINTER_MAX_CHARS
     ? [
         `${loaded.file}: its pointer is ${pointerChars} characters, over ${POINTER_MAX_CHARS}. Shorten its description.`,

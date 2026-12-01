@@ -86,9 +86,9 @@ the subject, and update it rather than add a duplicate.
 
 Save through the mdmem MCP tools, which guard each write against another agent's:
 
-- **New memory:** `memory_write` at `<name>.md` its `name`, `description`, `type`
-  and `body`, with `if_version` set to `new`; mdmem writes the frontmatter.
-- **Update:** `memory_read` it, then `memory_write` all four again, the whole
+- **New memory:** `memory_write` the `description`, `type` and `body` at
+  `<name>.md`, with `if_version` set to `new`; mdmem writes the frontmatter.
+- **Update:** `memory_read` it, then `memory_write` the three again, the whole
   updated body included, with the version returned as `if_version`.
 - **Delete:** `memory_read` it, then `memory_delete` it with that version.
 - **Conflict:** when another agent changed the memory since you read it, the call is

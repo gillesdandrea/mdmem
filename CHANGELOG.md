@@ -9,18 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **`memory_write` takes the memory as `name`, `description`, `type` and
-  `body`.** mdmem writes the frontmatter and quotes each value, so a colon,
-  quote or backtick in a description no longer breaks the file. Passing the
-  whole document as `content` still works, and a YAML error now says how to
-  fix the quoting.
+- **`memory_write` takes the memory as `description`, `type` and `body`.**
+  mdmem writes them as valid YAML frontmatter, so a colon, quote or backtick
+  in a description no longer breaks the file. `name` is optional and defaults
+  to the path without `.md`. Passing the whole document as `content` still
+  works, and a quoting mistake in it is now refused with how to fix it.
 - **`memory_write`, `mdmem add` and `mdmem edit` refuse a description too
   long for the index.** When the memory's pointer in `MEMORY.md` would run
   over 150 characters, the refusal gives the description's length and the
   longest that fits. Before, the write landed and only `memory_check` or
-  `mdmem doctor` reported the problem.
-- **A YAML error in a memory's frontmatter gives the line of the file.** It
-  used to count from the line after the opening `---`, one less.
+  `mdmem doctor` reported the problem. A memory whose pointer is already too
+  long, such as one imported from Claude Code, must have its description
+  shortened before any other change to it is saved.
+- **A YAML error in a memory's frontmatter fits on one line and gives the
+  line of the file.** It used to quote the offending lines below it, and to
+  count from the line after the opening `---`, one less.
+- **A refusal of a memory's name says how to fix it.** It names the
+  file-name form to use, or the name to set.
 
 ## [0.3.0] - 2026-11-24
 

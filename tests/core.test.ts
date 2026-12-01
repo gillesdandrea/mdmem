@@ -16,6 +16,7 @@ import {
   checkStore,
   checkSummary,
   formatCheck,
+  POINTER_MAX_CHARS,
   reindex,
 } from "../src/core/check.ts";
 import { HOOK_CONTEXT_MAX_CHARS, stdinPayload } from "../src/core/hook.ts";
@@ -31,6 +32,7 @@ import { parseMemory, serializeMemory } from "../src/core/memory.ts";
 import type { Memory, MemoryType } from "../src/core/memory.ts";
 import type { MemoryInput } from "../src/core/operations.ts";
 import {
+  checkMemoryWrite,
   createStore,
   deleteDocument,
   removeMemory,
@@ -312,7 +314,7 @@ describe("memory operations", () => {
     await expect(
       writeDocument(store, "uses_bun.md", content, "new")
     ).rejects.toThrow(
-      'Refused "uses_bun.md": its name is "Uses bun, always", but a memory\'s name must equal its file name without .md ("uses_bun")'
+      'Refused "uses_bun.md": its name is "Uses bun, always", but a memory\'s name must equal its file name without .md. Set the name to "uses_bun".'
     );
     expect(store.exists("uses_bun.md")).toBe(false);
   });
@@ -321,11 +323,35 @@ describe("memory operations", () => {
     await expect(
       writeDocument(store, "My Note.md", memoryText("My Note"), "new")
     ).rejects.toThrow(
-      'Refused "My Note.md": mdmem writes only memories named in kebab-case or snake_case (lowercase letters and digits, words joined by - or _), and "My Note" is neither'
+      'Refused "My Note.md": mdmem writes only memories named in kebab-case or snake_case (lowercase letters and digits, words joined by - or _), and "My Note" is neither. Write it at "my-note.md" instead.'
     );
     await expect(
       writeDocument(store, "Foo.md", memoryText("foo"), "new")
-    ).rejects.toThrow(/"Foo" is neither$/u);
+    ).rejects.toThrow(/"Foo" is neither\. Write it at "foo\.md" instead\.$/u);
+  });
+
+  test("checkMemoryWrite asks for a shorter name when the name alone leaves no room for a description", () => {
+    const name = "n".repeat(75);
+    const content = serializeMemory({
+      frontmatter: { name, description: "d", metadata: { type: "project" } },
+      body: "x",
+    });
+    expect(() => checkMemoryWrite(`${name}.md`, content)).toThrow(
+      `Refused "${name}.md": its description is 1 character, so its pointer in MEMORY.md would be 163, over ${POINTER_MAX_CHARS}. Shorten the name: it leaves no room for a description.`
+    );
+  });
+
+  test("checkMemoryWrite refuses invalid frontmatter on one line, with the file's line, and the quoting fix only for a quoting mistake", () => {
+    const quoting =
+      '---\r\nname: note\r\ndescription: "Run it" now\r\nmetadata:\r\n  type: project\r\n---\r\n\r\nx\r\n';
+    expect(() => checkMemoryWrite("note.md", quoting)).toThrow(
+      'note.md does not parse: the frontmatter is not valid YAML: Unexpected scalar at node end at line 3, column 23. Fix the quoting: quote a value in full or leave it unquoted, quote a value that holds ": " or " #", and double each \' inside single quotes.'
+    );
+    const duplicate =
+      "---\nname: note\nname: note\ndescription: d\nmetadata:\n  type: project\n---\n\nx\n";
+    expect(() => checkMemoryWrite("note.md", duplicate)).toThrow(
+      /^note\.md does not parse: the frontmatter is not valid YAML: Map keys must be unique at line 3, column 1$/u
+    );
   });
 
   // Regression test for mdmem-beh.12: memory.md opens MEMORY.md on a case-insensitive filesystem.

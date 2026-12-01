@@ -69,7 +69,7 @@ session-start hook can inject; a save warns as it nears that limit, and
 `memory_check` (or `mdmem check`) reports an index over it.
 
 - Shorten the description of any memory whose pointer runs past
-  ~{{pointer_max_chars}} characters, and move the detail into its body
+  {{pointer_max_chars}} characters, and move the detail into its body
   (`memory_check` names them)
 - Delete memories that are now stale, wrong, or superseded; their pointers go with
   them

@@ -24,7 +24,9 @@ import type { IndexChange } from "./check.ts";
 import { isIgnoredByGit } from "./git.ts";
 import type { Memory, MemoryType } from "./memory.ts";
 import {
+  isQuotingError,
   MEMORY_NAME_RE,
+  YAML_QUOTING_FIX,
   memoryFileFor,
   memoryFileName,
   parseMemory,
@@ -417,31 +419,59 @@ async function previousDescription(
   }
 }
 
-/** Parse the content of a write; content that is not a memory is refused. */
+/**
+ * Parse the content of a write; content that is not a memory is refused. Frontmatter
+ * whose quoting is the likely mistake gets the fix, which only the writer can apply.
+ */
 function parseWrittenMemory(path: string, content: string): Memory {
   try {
     return parseMemoryFile(path, content);
   } catch (error) {
-    throw new RefusalError(messageOf(error), { cause: error });
+    const fix = isQuotingError(error) ? `. ${YAML_QUOTING_FIX}` : "";
+    throw new RefusalError(`${messageOf(error)}${fix}`, { cause: error });
   }
+}
+
+/** Each run of characters other than lowercase letters and digits. */
+const NON_NAME_RUN_RE = /[^a-z0-9]+/gu;
+const EDGE_DASH_RE = /^-|-$/gu;
+
+/** `name` in kebab-case, the form a refused file name is offered instead; `memory` when nothing of it is left. */
+function kebabCase(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .replaceAll(NON_NAME_RUN_RE, "-")
+      .replaceAll(EDGE_DASH_RE, "") || "memory"
+  );
+}
+
+/** `count` characters, in words. */
+function characters(count: number): string {
+  return `${count} character${count === 1 ? "" : "s"}`;
 }
 
 /**
  * Refuse a memory whose pointer in the index would run over POINTER_MAX_CHARS, saying
- * how long its description may be, so the writer can fix it in one retry.
+ * how long its description may be, or that its name is too long for any, so the
+ * writer can fix it in one retry.
  */
 function assertPointerFits(
   path: string,
   frontmatter: Memory["frontmatter"]
 ): void {
-  const length = pointerLength(path, frontmatter);
+  const length = pointerLength({ file: path, frontmatter });
   if (length <= POINTER_MAX_CHARS) {
     return;
   }
   const descriptionChars = [...oneLine(frontmatter.description)].length;
-  const fits = descriptionChars - (length - POINTER_MAX_CHARS);
+  const fits = POINTER_MAX_CHARS - (length - descriptionChars);
+  const fix =
+    fits > 0
+      ? `Shorten the description to ${characters(fits)} or fewer.`
+      : `Shorten the name: it leaves no room for a description.`;
   throw new RefusalError(
-    `Refused "${path}": its description is ${descriptionChars} characters, so its pointer in ${INDEX_FILE} would be ${length}, over ${POINTER_MAX_CHARS}. Shorten the description to ${fits} characters or fewer.`
+    `Refused "${path}": its description is ${characters(descriptionChars)}, so its pointer in ${INDEX_FILE} would be ${length}, over ${POINTER_MAX_CHARS}. ${fix}`
   );
 }
 
@@ -462,12 +492,12 @@ export function checkMemoryWrite(
   const expected = path.slice(0, -".md".length);
   if (!MEMORY_NAME_RE.test(expected)) {
     throw new RefusalError(
-      `Refused "${path}": mdmem writes only memories named in kebab-case or snake_case (lowercase letters and digits, words joined by - or _), and "${expected}" is neither`
+      `Refused "${path}": mdmem writes only memories named in kebab-case or snake_case (lowercase letters and digits, words joined by - or _), and "${expected}" is neither. Write it at "${kebabCase(expected)}.md" instead.`
     );
   }
   if (name !== expected) {
     throw new RefusalError(
-      `Refused "${path}": its name is "${name}", but a memory's name must equal its file name without .md ("${expected}")`
+      `Refused "${path}": its name is "${name}", but a memory's name must equal its file name without .md. Set the name to "${expected}".`
     );
   }
   assertPointerFits(path, frontmatter);

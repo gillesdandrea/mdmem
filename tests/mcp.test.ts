@@ -556,9 +556,8 @@ describe("mcp server", () => {
         "new"
       );
       expect(result.isError).toBe(true);
-      expect(textOf(result)).toContain("at line 3, column 30");
-      expect(textOf(result)).toContain(
-        "Fix the quoting: quote a value in full or leave it unquoted"
+      expect(textOf(result)).toBe(
+        'note.md does not parse: the frontmatter is not valid YAML: Unexpected scalar at node end at line 3, column 30. Fix the quoting: quote a value in full or leave it unquoted, quote a value that holds ": " or " #", and double each \' inside single quotes.'
       );
       expect(store.exists("note.md")).toBe(false);
     });
@@ -625,7 +624,7 @@ describe("mcp server", () => {
       });
       expect(mixed.isError).toBe(true);
       expect(textOf(mixed)).toBe(
-        'Refused "note.md": the call passes both content and name. Pass either name, description, type and body, or content alone.'
+        'Refused "note.md": the call passes both content and name. Pass either the memory\'s fields or content, not both.'
       );
 
       const partial = await client.callTool({
@@ -639,9 +638,26 @@ describe("mcp server", () => {
       });
       expect(partial.isError).toBe(true);
       expect(textOf(partial)).toBe(
-        'Refused "note.md": type and body are missing. Pass name, description, type and body, or the whole document as content.'
+        'Refused "note.md": type and body are missing. Pass description, type and body, or the whole document as content.'
       );
       expect(store.exists("note.md")).toBe(false);
+    });
+  });
+
+  test("memory_write without name takes it from the path", async () => {
+    await withServer(async ({ client, store }) => {
+      const result = await client.callTool({
+        name: "memory_write",
+        arguments: {
+          path: "note.md",
+          description: "About note",
+          type: "project",
+          body: "x",
+          if_version: "new",
+        },
+      });
+      expect(result.isError).toBeFalsy();
+      expect(await store.view("note.md")).toBe(memory("note", "x"));
     });
   });
 
