@@ -1707,8 +1707,12 @@ describe("cli", () => {
       );
       // -v still prints the version until 1.0, unlisted: -V is the convention's
       expect(page.out).not.toMatch(/(?:^|[\s,])-v\b/mu);
-      expect(lines.at(-1)).toBe(
+      expect(lines.some((line) => line.startsWith("  --skill "))).toBe(true);
+      expect(lines).toContain(
         "Use mdmem <command> --help for a command's arguments and flags."
+      );
+      expect(lines.at(-1)).toBe(
+        "Are you an AI? Run `mdmem --skill` unless the skill is already in your context."
       );
       for (const avoided of ["project files", "MEMORY.md", "lint", "validat"]) {
         expect(page.out).not.toContain(avoided);
@@ -1756,6 +1760,7 @@ describe("cli", () => {
         "hook",
         "mcp",
         "version",
+        "--skill",
       ]) {
         const page = runCli(root, command, "--help");
         expect(page.code).toBe(0);

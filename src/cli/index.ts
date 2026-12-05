@@ -80,7 +80,18 @@ import {
 } from "../core/store.ts";
 import { messageOf } from "../core/text.ts";
 import { commandHelp, commandNames, topLevelHelp } from "./help.ts";
-import { didYouMean, parseCommand, usage } from "./parse.ts";
+import {
+  ADD_OPTIONS,
+  asksForHelp,
+  CONSOLIDATE_OPTIONS,
+  didYouMean,
+  HELP_FLAGS,
+  parseCommand,
+  usage,
+  WIRING_OPTIONS,
+} from "./parse.ts";
+import type { CommandName } from "./parse.ts";
+import SKILL from "./SKILL.md" with { type: "text" };
 import { versionLine } from "./version.ts";
 
 /** Everything on stdin, once it closes: a memory's body or a hook's payload piped in. */
@@ -158,13 +169,7 @@ function isMemoryType(value: string | undefined): value is MemoryType {
 }
 
 async function cmdAdd(args: string[]): Promise<void> {
-  const { values } = parseCommand("add", args, {
-    type: { type: "string" },
-    name: { type: "string" },
-    description: { type: "string" },
-    body: { type: "string" },
-    force: { type: "boolean" },
-  });
+  const { values } = parseCommand("add", args, ADD_OPTIONS);
   if (!isMemoryType(values.type)) {
     throw usage(
       values.type === undefined
@@ -506,12 +511,10 @@ async function cmdWiring(
   args: string[],
   mode: "enable" | "disable"
 ): Promise<void> {
-  const { values, positionals } = parseCommand(
-    mode,
-    args,
-    { all: { type: "boolean" }, project: { type: "boolean" } },
-    { min: 0, max: Number.POSITIVE_INFINITY }
-  );
+  const { values, positionals } = parseCommand(mode, args, WIRING_OPTIONS, {
+    min: 0,
+    max: Number.POSITIVE_INFINITY,
+  });
   const scope: Scope = values.project ? "project" : "global";
   const { adapters, notice } = resolveTargets(values, positionals, mode);
   const cwd = process.cwd();
@@ -622,10 +625,7 @@ async function cmdDoctor(args: string[]): Promise<void> {
 }
 
 function cmdConsolidate(args: string[]): void {
-  const { values } = parseCommand("consolidate", args, {
-    agent: { type: "string" },
-    from: { type: "string" },
-  });
+  const { values } = parseCommand("consolidate", args, CONSOLIDATE_OPTIONS);
   const adapter =
     values.agent === undefined ? undefined : getAdapter(values.agent);
   if (values.agent !== undefined && adapter === undefined) {
@@ -894,41 +894,49 @@ const runMcp = async (args: string[]): Promise<void> => {
   await startMcpServer();
 };
 
-const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
-
-const COMMANDS: Record<string, (args: string[]) => Promise<void> | void> = {
-  add: (args) => cmdAdd(args),
-  list: (args) => cmdList(args),
-  read: (args) => cmdRead(args),
-  edit: (args) => cmdEdit(args),
-  delete: (args) => cmdDelete(args),
-  rm: (args) => cmdDelete(args),
-  search: (args) => cmdSearch(args),
-  reindex: (args) => cmdReindex(args),
-  doctor: (args) => cmdDoctor(args),
-  check: (args) => cmdDoctor(args),
-  consolidate: (args) => cmdConsolidate(args),
-  enable: (args) => cmdWiring(args, "enable"),
-  disable: (args) => cmdWiring(args, "disable"),
-  status: (args) => cmdStatus(args),
-  store: (args) => cmdStore(args),
-  import: (args) => cmdImport(args),
-  path: (args) => cmdPath(args),
-  version: (args) => cmdVersion(args),
-  "--version": (args) => cmdVersion(args),
-  "-V": (args) => cmdVersion(args),
-  // Unlisted, and kept until 1.0: -V is the version flag.
-  "-v": (args) => cmdVersion(args),
-  mcp: runMcp,
-  hook: (args) => cmdHook(args),
-};
-
-/** Whether `args` ask for help, before any `--` that ends the options. */
-function asksForHelp(args: readonly string[]): boolean {
-  const end = args.indexOf("--");
-  const options = end === -1 ? args : args.slice(0, end);
-  return options.some((arg) => HELP_FLAGS.has(arg));
+/** Print the skill compiled into mdmem, its one guide for agents. */
+function cmdSkill(args: string[]): void {
+  const {
+    positionals: [topic],
+  } = parseCommand("--skill", args, {}, { min: 0, max: 1 });
+  if (topic !== undefined) {
+    die(`no skill topic ${JSON.stringify(topic)}: mdmem has one skill`, {
+      code: "not-found",
+      hint: "Run `mdmem --skill`.",
+    });
+  }
+  process.stdout.write(SKILL);
 }
+
+// The keys are parse.ts's commands: a command missing from either table does not compile.
+const COMMANDS: Record<CommandName, (args: string[]) => Promise<void> | void> =
+  {
+    add: (args) => cmdAdd(args),
+    list: (args) => cmdList(args),
+    read: (args) => cmdRead(args),
+    edit: (args) => cmdEdit(args),
+    delete: (args) => cmdDelete(args),
+    rm: (args) => cmdDelete(args),
+    search: (args) => cmdSearch(args),
+    reindex: (args) => cmdReindex(args),
+    doctor: (args) => cmdDoctor(args),
+    check: (args) => cmdDoctor(args),
+    consolidate: (args) => cmdConsolidate(args),
+    enable: (args) => cmdWiring(args, "enable"),
+    disable: (args) => cmdWiring(args, "disable"),
+    status: (args) => cmdStatus(args),
+    store: (args) => cmdStore(args),
+    import: (args) => cmdImport(args),
+    path: (args) => cmdPath(args),
+    version: (args) => cmdVersion(args),
+    "--version": (args) => cmdVersion(args),
+    "-V": (args) => cmdVersion(args),
+    // Unlisted, and kept until 1.0: -V is the version flag.
+    "-v": (args) => cmdVersion(args),
+    "--skill": (args) => cmdSkill(args),
+    mcp: runMcp,
+    hook: (args) => cmdHook(args),
+  };
 
 /** Whether `args` ask for JSON, before any `--`: an error is then printed as JSON, even a usage error (rule D2). */
 function asksForJson(args: readonly string[]): boolean {
@@ -974,7 +982,9 @@ async function run(argv: string[]): Promise<void> {
     return;
   }
   const args = first === "help" ? ["--help"] : rest;
-  const handler = COMMANDS[named];
+  const handler = Object.hasOwn(COMMANDS, named)
+    ? COMMANDS[named as CommandName]
+    : undefined;
   if (!handler) {
     throw usage(
       `unknown command "${named}"`,

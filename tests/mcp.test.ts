@@ -4,6 +4,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readFile,
   realpath,
   rm,
   stat,
@@ -208,6 +209,30 @@ async function unstoredRepo(dir: string): Promise<void> {
 }
 
 describe("mcp server", () => {
+  test("every tool and parameter the skill names is one the server offers", async () => {
+    const skill = await readFile(
+      join(import.meta.dir, "..", "src", "cli", "SKILL.md"),
+      "utf-8"
+    );
+    const named = [...skill.matchAll(/`(?<code>[a-z]+(?:_[a-z]+)+)`/gu)].map(
+      (match) => match.groups?.code ?? ""
+    );
+    expect(named).toContain("memory_write");
+    expect(named).toContain("if_version");
+    await withServer(async ({ client }) => {
+      const { tools } = await client.listTools();
+      const offered = new Set(
+        tools.flatMap((tool) => [
+          tool.name,
+          ...Object.keys(tool.inputSchema.properties ?? {}),
+        ])
+      );
+      for (const name of named) {
+        expect([...offered], name).toContain(name);
+      }
+    });
+  });
+
   test("write then list round-trips over stdio", async () => {
     await withServer(async ({ client, storeId }) => {
       const tools = await client.listTools();
