@@ -31,7 +31,10 @@ $2" ;; esac
 }
 
 cd "$work/project"
-expect_contains "--version" "$(mdmem --version)" "mdmem $version"
+# -V names the commit the tarball was packed from and the day it was built.
+version_line=$(mdmem -V)
+[[ $version_line =~ ^mdmem\ ${version//./\\.}\ \([0-9a-f]{7,}\ [0-9]{4}-[0-9]{2}-[0-9]{2}\)$ ]] ||
+  fail "-V: expected 'mdmem $version (<commit> <date>)', got: $version_line"
 mdmem help >/dev/null
 # Bare, mdmem prints its help on stderr and exits 2.
 set +e; mdmem 2>/dev/null; bare=$?; set -e

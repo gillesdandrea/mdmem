@@ -394,7 +394,7 @@ const PAGES: Record<string, CommandPage> = {
   version: {
     usage: "mdmem version",
     about:
-      "Print mdmem and its version, the one the MCP server reports. --version, -v and -V do the same.",
+      "Print mdmem, its version, the one the MCP server reports, then the commit and the date it was built from. --version and -V do the same.",
     example: "mdmem --version",
     refuses: ["never"],
     exits: [],
@@ -406,8 +406,8 @@ const ALIASES: Record<string, string> = {
   rm: "delete",
   check: "doctor",
   "--version": "version",
-  "-v": "version",
   "-V": "version",
+  "-v": "version",
 };
 
 /** The top-level page's groups, by who runs the commands, each command on one line. */
@@ -466,7 +466,7 @@ const GROUPS: readonly { heading: string; rows: readonly Row[] }[] = [
 
 const OPTIONS: readonly Row[] = [
   ["-h, --help", "Show this help, or a command's"],
-  ["-v, --version", "Print mdmem's version"],
+  ["-V, --version", "Print mdmem's version, commit and build date"],
 ];
 
 /** Rows indented by two spaces, their second column aligned. */

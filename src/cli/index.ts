@@ -5,7 +5,6 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { text } from "node:stream/consumers";
 
-import packageJson from "../../package.json" with { type: "json" };
 import { GLOBAL_HOOK_FLAG } from "../adapters/adapter.ts";
 import type {
   Adapter,
@@ -82,6 +81,7 @@ import {
 import { messageOf } from "../core/text.ts";
 import { commandHelp, commandNames, topLevelHelp } from "./help.ts";
 import { didYouMean, parseCommand, usage } from "./parse.ts";
+import { versionLine } from "./version.ts";
 
 /** Everything on stdin, once it closes: a memory's body or a hook's payload piped in. */
 const readStdin = (): Promise<string> => text(process.stdin);
@@ -881,10 +881,10 @@ function cmdPath(args: string[]): void {
   print(store.root);
 }
 
-/** The version package.json declares, the one the MCP server reports too. */
+/** The version package.json declares, the one the MCP server reports too, then the build's commit and date. */
 function cmdVersion(args: string[]): void {
   noArguments("version", args);
-  print(`mdmem ${packageJson.version}`);
+  print(versionLine());
 }
 
 const runMcp = async (args: string[]): Promise<void> => {
@@ -916,8 +916,9 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void> | void> = {
   path: (args) => cmdPath(args),
   version: (args) => cmdVersion(args),
   "--version": (args) => cmdVersion(args),
-  "-v": (args) => cmdVersion(args),
   "-V": (args) => cmdVersion(args),
+  // Unlisted, and kept until 1.0: -V is the version flag.
+  "-v": (args) => cmdVersion(args),
   mcp: runMcp,
   hook: (args) => cmdHook(args),
 };
