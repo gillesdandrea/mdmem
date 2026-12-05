@@ -39,9 +39,8 @@ the entire memory.
   whole updated body.
 - **MCP.** `memory_write` and `memory_delete` require `if_version`: `new` for a
   memory that does not exist yet, else the version your latest `memory_read` or
-  `memory_write` of that path returned. When another agent changed the memory
-  since, the call is refused and returns its current content and version: merge
-  your change into that content and retry with that version.
+  `memory_write` of that path returned. `mdmem --skill mcp` gives the rest:
+  conflicts, refusals and what each tool returns.
 
 ## Save
 
@@ -145,3 +144,6 @@ The installed mdmem is the authority on syntax: `mdmem --help` lists the
 commands, and `mdmem add --help` shows one command's options, an example and its
 refusals. To reach another project's store, put `-C <dir>` before the command,
 as in `mdmem -C <dir> status`; `hook` and `mcp` refuse it.
+
+`mdmem --skill mcp` prints the MCP tools' rules; `mdmem --skill list` lists
+every guide.

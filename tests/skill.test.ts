@@ -10,7 +10,6 @@ import { EXIT_CODES } from "../src/core/exit-codes.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const CLI = join(ROOT, "src", "cli", "index.ts");
-const SKILL_FILE = join(ROOT, "src", "cli", "SKILL.md");
 const FRONTMATTER = /^---\n(?<yaml>[\s\S]*?)\n---\n/u;
 const CODE_SPAN = /`(?<code>[^`\n]+)`/gu;
 const WORD = /"(?<double>[^"]*)"|'(?<single>[^']*)'|(?<bare>\S+)/gu;
@@ -18,18 +17,37 @@ const FLAG = /^--?[A-Za-z][\w-]*$/u;
 /** A row of an exit-code table: | <exit> | `<slug>` | <meaning> |. */
 const EXIT_ROW = /^\| \d+ \| `[a-z-]+` \| .+ \|$/u;
 
-const skill = await readFile(SKILL_FILE, "utf-8");
-
-/** Every inline code span of the skill. */
-const spans = [...skill.matchAll(CODE_SPAN)].map(
-  (match) => match.groups?.code ?? ""
+/** Each guide `mdmem --skill` prints, the main skill first, then each topic's (rule G1), with its text. */
+const GUIDES = await Promise.all(
+  [
+    { topic: undefined, name: "mdmem", file: "SKILL.md" },
+    { topic: "mcp", name: "mdmem-mcp", file: "skills/mcp.md" },
+  ].map(async (guide) => ({
+    ...guide,
+    args: guide.topic === undefined ? [] : [guide.topic],
+    text: await readFile(join(ROOT, "src", "cli", guide.file), "utf-8"),
+  }))
 );
+const [MAIN] = GUIDES;
+const skill = MAIN?.text ?? "";
+
+/** Every inline code span of `text`. */
+function spansOf(text: string): string[] {
+  return [...text.matchAll(CODE_SPAN)].map((match) => match.groups?.code ?? "");
+}
 
 /** A command line split into words as a shell would, quotes removed. */
 function words(line: string): string[] {
   return [...line.matchAll(WORD)].map(
     ({ groups }) => groups?.double ?? groups?.single ?? groups?.bare ?? ""
   );
+}
+
+/** A guide's frontmatter fields. */
+function frontmatterOf(text: string): Record<string, unknown> {
+  const yaml = FRONTMATTER.exec(text)?.groups?.yaml;
+  expect(yaml).toBeDefined();
+  return parseYaml(yaml ?? "") as Record<string, unknown>;
 }
 
 /** Run `mdmem` with `args` in an empty directory, with a temp home. */
@@ -51,47 +69,14 @@ async function runInEmptyDir(...args: string[]) {
 }
 
 describe("the skill", () => {
-  test("mdmem --skill prints the skill byte for byte in an empty directory, and exits 0", async () => {
-    const printed = await runInEmptyDir("--skill");
-    expect(printed.err).toBe("");
-    expect(printed.code).toBe(0);
-    expect(printed.out).toBe(skill);
+  test("it gives at least ten mdmem command lines, each parsed below", () => {
+    expect(
+      spansOf(skill).filter((span) => span.startsWith("mdmem ")).length
+    ).toBeGreaterThanOrEqual(10);
   });
 
-  test("its frontmatter names mdmem and says when to use it, in 1,024 characters at most", () => {
-    const yaml = FRONTMATTER.exec(skill)?.groups?.yaml;
-    expect(yaml).toBeDefined();
-    const { name, description } = parseYaml(yaml ?? "") as Record<
-      string,
-      unknown
-    >;
-    expect(name).toBe("mdmem");
-    expect(typeof description).toBe("string");
-    expect((description as string).length).toBeGreaterThan(0);
-    expect((description as string).length).toBeLessThanOrEqual(1024);
-  });
-
-  test("it fits the budget of 150 lines and 8 KB", () => {
-    expect(skill.trimEnd().split("\n").length).toBeLessThanOrEqual(150);
-    expect(Buffer.byteLength(skill)).toBeLessThanOrEqual(8 * 1024);
-  });
-
-  test("every mdmem command line it gives parses with the CLI's parser", () => {
-    const lines = spans
-      .filter((span) => span.startsWith("mdmem "))
-      .map((span) => words(span).slice(1));
-    expect(lines.length).toBeGreaterThanOrEqual(10);
-    for (const argv of lines) {
-      expect(() => parseCommandLine(argv), argv.join(" ")).not.toThrow();
-    }
-  });
-
-  test("every flag it names is one an mdmem command accepts", () => {
-    const flags = spans.flatMap(words).filter((word) => FLAG.test(word));
-    expect(flags).toContain("--force");
-    for (const flag of flags) {
-      expect(ACCEPTED_FLAGS, flag).toContain(flag);
-    }
+  test("it names --force, the CLI's overwrite flag", () => {
+    expect(spansOf(skill).flatMap(words)).toContain("--force");
   });
 
   test("the parser the skill is checked with refuses an unknown command or flag", () => {
@@ -115,12 +100,74 @@ describe("the skill", () => {
     expect(rows).toEqual(expected);
   });
 
-  test("a topic after --skill is not found: mdmem has one skill", async () => {
+  test("it names each topic's command, so an agent never guesses a topic", () => {
+    for (const { args } of GUIDES.slice(1)) {
+      expect(spansOf(skill)).toContain(["mdmem", "--skill", ...args].join(" "));
+    }
+    expect(spansOf(skill)).toContain("mdmem --skill list");
+  });
+});
+
+describe.each(GUIDES)("the guide $name", (guide) => {
+  test("mdmem --skill prints it byte for byte in an empty directory, and exits 0", async () => {
+    const printed = await runInEmptyDir("--skill", ...guide.args);
+    expect(printed.err).toBe("");
+    expect(printed.code).toBe(0);
+    expect(printed.out).toBe(guide.text);
+  });
+
+  test("its frontmatter names it and says when to use it, in 1,024 characters at most", () => {
+    const { name, description } = frontmatterOf(guide.text);
+    expect(name).toBe(guide.name);
+    expect(typeof description).toBe("string");
+    expect((description as string).length).toBeGreaterThan(0);
+    expect((description as string).length).toBeLessThanOrEqual(1024);
+  });
+
+  test("it fits the budget of 150 lines and 8 KB", () => {
+    expect(guide.text.trimEnd().split("\n").length).toBeLessThanOrEqual(150);
+    expect(Buffer.byteLength(guide.text)).toBeLessThanOrEqual(8 * 1024);
+  });
+
+  test("every mdmem command line it gives parses with the CLI's parser", () => {
+    const lines = spansOf(guide.text)
+      .filter((span) => span.startsWith("mdmem "))
+      .map((span) => words(span).slice(1));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const argv of lines) {
+      expect(() => parseCommandLine(argv), argv.join(" ")).not.toThrow();
+    }
+  });
+
+  test("every flag it names is one an mdmem command accepts", () => {
+    const flags = spansOf(guide.text)
+      .flatMap(words)
+      .filter((word) => FLAG.test(word));
+    for (const flag of flags) {
+      expect(ACCEPTED_FLAGS, flag).toContain(flag);
+    }
+  });
+});
+
+describe("mdmem --skill list", () => {
+  test("lists each guide's command with its description, in an empty directory", async () => {
+    const listed = await runInEmptyDir("--skill", "list");
+    expect(listed.err).toBe("");
+    expect(listed.code).toBe(0);
+    expect(listed.out.trimEnd().split("\n")).toEqual(
+      GUIDES.map(
+        ({ args, text }) =>
+          `${["mdmem --skill", ...args].join(" ")} — ${frontmatterOf(text).description}`
+      )
+    );
+  });
+
+  test("an unknown topic is not found, and the hint names the index", async () => {
     const topic = await runInEmptyDir("--skill", "flows");
     expect(topic.out).toBe("");
     expect(topic.code).toBe(3);
     expect(topic.err).toBe(
-      'mdmem: no skill topic "flows": mdmem has one skill\nhint: Run `mdmem --skill`.\n'
+      'mdmem: no skill topic "flows"\nhint: Run `mdmem --skill list`.\n'
     );
   });
 });

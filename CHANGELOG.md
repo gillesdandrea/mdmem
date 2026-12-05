@@ -54,6 +54,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `-C`: the agent starts them in its project.
 - **`mdmem ls`** runs `mdmem list`. The top-level help shows each alias on its
   command's line: `list, ls`, `delete, rm` and `doctor, check`.
+- **`mdmem --skill mcp`** prints the rules of the MCP tools: whole-document
+  writes, `if_version`, conflicts, refusals and what each tool returns.
+  `mdmem --skill list` lists each guide's command with its description. An
+  unknown topic exits 3, and its hint names `mdmem --skill list`.
+- **The MCP server sends `instructions`.** In 598 characters they say what
+  the tools are for, when the command line is the better route, and which
+  command prints each guide. Claude Code and Codex read them.
 
 ### Changed
 
@@ -99,6 +106,12 @@ Scripts that read mdmem's exit status or its error text see these changes:
 
 `mdmem doctor` still exits 1 on a problem, and `mdmem hook` still always
 exits 0.
+
+The MCP tool descriptions are shorter. Each holds what a call needs, and
+`mdmem --skill mcp` holds the rest. The six descriptions went from 4,079 to
+1,247 characters (`memory_write`'s from 1,924 to 241), and `tools/list` from
+9,664 to 6,554 bytes. IBM Bob loads every tool definition at the start of each
+session, so each Bob session saves that much.
 
 ## [0.4.0] - 2026-12-01
 

@@ -100,9 +100,7 @@ const NOT_CREATED = "not created yet: the first memory_write creates it";
 const storeParam = z
   .string()
   .optional()
-  .describe(
-    "the store's id (call memory_list with no arguments to see it); omitted means the project's store"
-  );
+  .describe("the store's id; leave it out for the project's store");
 
 /** The store that answered a read, as structured content: its id, placement and directory. */
 const storeOutput = z.object({
@@ -408,15 +406,27 @@ function unknownEnv(client: string | undefined): string[] {
     : [];
 }
 
+/**
+ * What the server tells the agent at initialization, which Claude Code injects and
+ * Codex reads: what the tools are for, when the command line serves better, and the
+ * commands that print the guides. The tools' descriptions hold only what a call needs;
+ * the rest is in the guide `mdmem --skill mcp`.
+ */
+const INSTRUCTIONS =
+  "mdmem keeps this project's memory: Markdown memories, one fact per file, indexed in MEMORY.md and shared by every agent on the project. Use these tools to recall and save memories: they reach the store even when it lies outside your sandbox. Use the mdmem command line for what the tools do not do, such as setup, moving the store, importing and consolidation, and to filter results through the shell. `mdmem --skill` prints the guide: when to save, what to save, and the command for each tool. `mdmem --skill mcp` prints the tools' rules: whole-document writes, if_version, conflicts and refusals.";
+
 export async function startMcpServer(): Promise<void> {
-  const server = new McpServer({ name: "mdmem", version: packageJson.version });
+  const server = new McpServer(
+    { name: "mdmem", version: packageJson.version },
+    { instructions: INSTRUCTIONS }
+  );
 
   server.registerTool(
     "memory_list",
     {
       ...titled("List memory stores or documents", "read"),
       description:
-        "List the memory documents in a memory store, sorted by path — each line gives a document's path, size, and last-updated date, but no content (use memory_read for that). Pass store (the store's id) to choose the store, path_prefix to list only the paths that start with it, and the cursor from a previous call to continue a long listing. Call with no arguments at all to list the memory stores available — their ids, a one-line description, whether each is writable or read-only, and the path of each store's index document.",
+        "With no arguments, list the memory stores: each one's id, placement and index. With store, path_prefix or cursor, list the store's documents by path, size and last update, without their content.",
       inputSchema: z.object({
         store: storeParam,
         path_prefix: z
@@ -453,7 +463,7 @@ export async function startMcpServer(): Promise<void> {
     {
       ...titled("Search memory", "read"),
       description:
-        "Find the memories whose name, description, headings or body hold the words of the query, each word stemmed and matched on its own, best match first; quote text to require it as an exact phrase; common function words are ignored. Returns each match's path and description; use memory_read for the content.",
+        "Find the memories whose name, description, headings or body hold the query's words, best match first. Returns each match's path and description; memory_read gives its content.",
       inputSchema: z.object({
         store: storeParam,
         query: z
@@ -486,7 +496,7 @@ export async function startMcpServer(): Promise<void> {
     {
       ...titled("Check a memory store and the agents' wiring", "read"),
       description:
-        "Check the project's memory store and the agents' wiring, as `mdmem doctor` does. Returns one line per problem, or the memory count and no problems, then a note: line per note. With no store yet, it checks the wiring alone. Problems are findings, not errors: fix a memory with memory_write or memory_delete, which also brings a stale index up to date, and tell the user about a wiring problem, which its line says how to fix. Codex's user-wide files are checked only when CODEX_HOME reaches this server.",
+        "Check the project's memory store and the agents' wiring, as `mdmem doctor` does: one line per problem, then the notes. A problem is a finding, not an error: fix a memory with memory_write or memory_delete, and tell the user about a wiring problem.",
       inputSchema: z.object({ store: storeParam }),
     },
     // Without a store, it checks the wiring alone (ADR 0004).
@@ -509,7 +519,7 @@ export async function startMcpServer(): Promise<void> {
     {
       ...titled("Read a memory document", "read"),
       description:
-        "Read one memory document by its path in the store — a memory such as prefers-bun.md, or the index, MEMORY.md — and return a line naming the store that answered, Store: <id> (<placement>, <path>), then the document's content, then its version token on a line of its own. Pass that version as if_version to memory_write or memory_delete; the change is then refused if the document changed since you read it.",
+        "Read one document by its path: a memory such as prefers-bun.md, or the index, MEMORY.md. Returns the store that answered, the content, then its version: pass that version as if_version to memory_write or memory_delete.",
       inputSchema: z.object({
         store: storeParam,
         path: z
@@ -530,7 +540,8 @@ export async function startMcpServer(): Promise<void> {
     "memory_write",
     {
       ...titled("Write a memory document", "change"),
-      description: `Create or update a memory document, in the memory store named by store (call memory_list with no arguments to see it; omitted means the project's store). With no store yet, the first memory_write creates it, the home store under ~/.mdmem/ unless the project has a local .mdmem/, and the result says which. Pass the memory as description, type and body, and optionally name: mdmem writes them as valid YAML frontmatter, so any character is safe in them. description is one short line: it becomes the memory's pointer in MEMORY.md. In place of those fields, content may carry the whole document, YAML frontmatter then the body, for a memory whose frontmatter holds other fields. Overwrites if the path already exists: the write replaces the ENTIRE document — this is not an append or a patch. Include every existing line you intend to keep; any line you omit is deleted. mdmem keeps MEMORY.md up to date from the memories, so it cannot be written. Use this to save durable knowledge about the project and how to work in it — not transient task state. Always pass if_version: the version token from your most recent memory_read or memory_write of this path, or the literal word new (without quotes) for a file that does not yet exist. The listing shows paths but not version tokens, so for any file already there you must memory_read it first. Writes with if_version=new to an existing path are rejected so you can't overwrite content you haven't seen. Both the rejection and a version conflict return the current content and version so you can merge and retry. The result includes the new version token for follow-up writes, and what the write did to the memory's pointer in MEMORY.md: pointer added, pointer updated or unchanged. Never write secrets or credentials into a memory — the store is shared with every agent on the project, and content that looks like it holds an API key, token, private key or password is refused.`,
+      description:
+        "Save one memory at the path <name>.md. Pass description, type and body, and mdmem writes the frontmatter. The write replaces the whole memory, so pass every line to keep. The rules for if_version, conflicts and refusals: `mdmem --skill mcp`.",
       inputSchema: z.object({
         store: storeParam,
         path: z
@@ -593,7 +604,7 @@ export async function startMcpServer(): Promise<void> {
     {
       ...titled("Delete a memory document", "change"),
       description:
-        "Delete a memory document from the memory store named by store (omitted means the project's store), then update the index. Always pass if_version: the version token from your most recent memory_read or memory_write of this path. If the document changed since, the delete is rejected with its current content and version, so you can decide again. mdmem keeps MEMORY.md up to date from the memories, so it cannot be deleted.",
+        "Delete one memory by its path; mdmem updates the index. If the memory changed since the version you pass, the delete is refused and returns its current content and version.",
       inputSchema: z.object({
         store: storeParam,
         path: z

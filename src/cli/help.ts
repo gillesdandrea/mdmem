@@ -530,11 +530,11 @@ const PAGES: Record<string, CommandPage> = {
     exits: [],
   },
   "--skill": {
-    usage: "mdmem --skill",
+    usage: "mdmem --skill [<topic> | list]",
     about:
-      "Print the guide for agents as a complete SKILL.md: when to save and recall memories, the command and the MCP tool for each task, and what to leave to the user. The guide is compiled into mdmem, so it describes this version, and it prints in any directory.",
-    example: "mdmem --skill",
-    refuses: ["a topic follows --skill: mdmem has one skill"],
+      "Print the guide for agents as a complete SKILL.md: when to save and recall memories, the command and the MCP tool for each task, and what to leave to the user. With a topic, print that topic's guide instead: mcp gives the MCP tools' rules. list prints each guide's command and description. The guides are compiled into mdmem, so they describe this version, and they print in any directory.",
+    example: "mdmem --skill mcp",
+    refuses: ["the topic is not one of mdmem's: list names them"],
     exits: ["not-found"],
   },
 };

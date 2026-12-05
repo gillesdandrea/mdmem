@@ -111,6 +111,7 @@ import {
 } from "./parse.ts";
 import type { CommandName } from "./parse.ts";
 import SKILL from "./SKILL.md" with { type: "text" };
+import MCP_SKILL from "./skills/mcp.md" with { type: "text" };
 import { versionLine } from "./version.ts";
 
 /** Everything on stdin, once it closes: a memory's body or a hook's payload piped in. */
@@ -719,9 +720,9 @@ async function cmdWiring(
   }
 }
 
-/** The skill's description, from its frontmatter: the stub carries the same one. */
-function skillDescription(): string {
-  const match = /^description: (?<text>.+)$/mu.exec(SKILL);
+/** A guide's description, from its frontmatter: the main skill's stub carries the same one. */
+function skillDescription(guide = SKILL): string {
+  const match = /^description: (?<text>.+)$/mu.exec(guide);
   return match?.groups?.text ?? "";
 }
 
@@ -1503,18 +1504,44 @@ const runMcp = async (args: string[]): Promise<void> => {
   await startMcpServer();
 };
 
-/** Print the skill compiled into mdmem, its one guide for agents. */
+/** The guides for agents compiled into mdmem besides the main skill, by topic: each prints as the skill mdmem-<topic>. */
+const SKILL_TOPICS: Readonly<Record<string, string>> = { mcp: MCP_SKILL };
+
+/** The topic that prints the index of the guides instead of a guide (rule G1). */
+const SKILL_INDEX = "list";
+
+/** Print a guide compiled into mdmem: the main skill, a topic's, or with `list` the index of them all. */
 function cmdSkill(args: string[]): void {
   const {
     positionals: [topic],
   } = parseCommand("--skill", args, {}, { min: 0, max: 1 });
-  if (topic !== undefined) {
-    die(`no skill topic ${JSON.stringify(topic)}: mdmem has one skill`, {
+  if (topic === undefined) {
+    process.stdout.write(SKILL);
+    return;
+  }
+  if (topic === SKILL_INDEX) {
+    const guides: [string, string][] = [
+      ["mdmem --skill", SKILL],
+      ...Object.entries(SKILL_TOPICS).map(([name, guide]): [string, string] => [
+        `mdmem --skill ${name}`,
+        guide,
+      ]),
+    ];
+    for (const [command, guide] of guides) {
+      print(`${command} — ${skillDescription(guide)}`);
+    }
+    return;
+  }
+  const guide = Object.hasOwn(SKILL_TOPICS, topic)
+    ? SKILL_TOPICS[topic]
+    : undefined;
+  if (guide === undefined) {
+    die(`no skill topic ${JSON.stringify(topic)}`, {
       code: "not-found",
-      hint: "Run `mdmem --skill`.",
+      hint: `Run \`mdmem --skill ${SKILL_INDEX}\`.`,
     });
   }
-  process.stdout.write(SKILL);
+  process.stdout.write(guide);
 }
 
 // The keys are parse.ts's commands: a command missing from either table does not compile.
