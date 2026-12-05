@@ -28,6 +28,9 @@ let root = "";
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "mdmem-json-")));
   await mkdir(join(root, "home"));
+  // An mdmem on PATH, whatever the machine has: without one, the check reports a wired agent's hooks as failing.
+  await mkdir(join(root, "bin"));
+  await writeFile(join(root, "bin", "mdmem"), "#!/bin/sh\n", { mode: 0o755 });
 });
 
 afterEach(async () => {
@@ -41,6 +44,7 @@ function env(): Record<string, string> {
     HOME: join(root, "home"),
     CLAUDE_CONFIG_DIR: join(root, "claude-config"),
     CODEX_HOME: join(root, "codex-home"),
+    PATH: `${join(root, "bin")}:${process.env.PATH ?? ""}`,
   } as Record<string, string>;
 }
 
@@ -547,6 +551,23 @@ describe("status --json", () => {
     expect(status.out).toEndWith("\n→ mdmem enable claude-code\n");
     const { json } = await runJson("mdmem.status/1", "status");
     expect(json.next).toEqual(["mdmem enable claude-code"]);
+  });
+
+  test("a problem whose fix is not one mdmem command names mdmem doctor", async () => {
+    expect(run("enable", "claude-code").code).toBe(0);
+    await rm(join(root, "bin", "mdmem"));
+    const status = Bun.spawnSync([process.execPath, CLI, "status", "--json"], {
+      cwd: root,
+      env: { ...env(), PATH: "/usr/bin:/bin" },
+    });
+    const json = JSON.parse(status.stdout.toString()) as {
+      check: { problems: string[] };
+      next: string[];
+    };
+    expect(json.check.problems).toEqual([
+      expect.stringMatching(/^mdmem is not on PATH/u),
+    ]);
+    expect(json.next).toEqual(["mdmem doctor"]);
   });
 
   test("a local store hiding a home store with memories names the consolidation", async () => {
