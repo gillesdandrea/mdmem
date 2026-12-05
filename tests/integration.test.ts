@@ -3212,7 +3212,7 @@ describe("prompt hook", () => {
       );
       expect(promptBlock(second)).toBe(
         [
-          DELTA_HEADER,
+          "Memory changes since your last prompt, open one with memory_read before relying on it:",
           "- [added](added.md) — A memory written since (new)",
           "- [m-0](m-0.md) — d, edited since the last prompt (updated)",
           "- m-1.md (deleted)",

@@ -42,7 +42,6 @@ import {
 import {
   getConsolidatePrompt,
   getMemoryProtocol,
-  PROTOCOL_MAX_CHARS,
 } from "../src/core/protocol.ts";
 import { porterStem, rankDocuments } from "../src/core/search.ts";
 import type { SearchDocument, SearchOptions } from "../src/core/search.ts";
@@ -1033,77 +1032,69 @@ describe("check", () => {
 const LONG_STORE = `/Users/someone/.mdmem/${"-very-long-project-path".repeat(9)}`;
 
 describe("templates", () => {
-  test("the memory protocol renders every placeholder and stays under one hook entry's cap", () => {
+  test("the memory protocol renders every placeholder and names the store", () => {
     const protocol = getMemoryProtocol(LONG_STORE);
     expect(protocol).not.toContain("{{");
-    expect(protocol).toContain("one short line, with the detail in the body");
+    expect(protocol).toContain(`\`${LONG_STORE}\``);
     expect([...protocol].length).toBeLessThan(HOOK_CONTEXT_MAX_CHARS);
   });
 
-  test("the memory protocol stays within its cap, about three times Claude Code's memory block, and keeps its rules", () => {
-    const protocol = getMemoryProtocol(LONG_STORE);
-    expect([...protocol].length).toBeLessThanOrEqual(PROTOCOL_MAX_CHARS);
-    for (const needle of [
-      "memory_list",
-      "memory_search",
-      "memory_check",
-      "memory_read",
-      "memory_write",
-      "memory_delete",
-      "`if_version` set to `new`",
-      "`user`",
-      "`feedback`",
-      "`project`",
-      "`reference`",
-      "`MEMORY.md` is the index",
-      "mdmem keeps it up to date after every save and delete",
-      "`mdmem reindex`",
-      "returns the current content and version",
-    ]) {
-      expect(protocol).toContain(needle);
-    }
+  test("the memory protocol is a session-start note of ten lines at most, ending with when to run the skill (rule G4)", () => {
+    const lines = getMemoryProtocol(LONG_STORE).trimEnd().split("\n");
+    expect(lines.length).toBeLessThanOrEqual(10);
+    expect(lines.at(-1)).toBe(
+      "Before your first save in a session, run `mdmem --skill`: how to write a memory and the command line; `mdmem --skill mcp` gives the tools' rules."
+    );
   });
 
   test.each([
     [
-      "check a memory's claim about an external tool",
-      "Check a claim it makes about an external tool, library or service before acting on it or repeating it, since a memory records what was believed when it was written.",
+      "find the index in the block that opens with Store:",
+      "The block opening with `Store:` holds its index, `MEMORY.md`",
     ],
     [
-      "load the mdmem tools in one request",
-      "If your harness loads tools on demand, load every mdmem tool in one request.",
+      "read MEMORY.md when that block is missing",
+      "without that block, `memory_read` `MEMORY.md`",
     ],
     [
-      "name the memory an answer comes from",
-      "When an answer comes from a memory, name that memory's path in the store, so the user can open or correct it.",
+      "open a memory that bears on the task",
+      "Open a memory whose pointer bears on the task with `memory_read`",
     ],
     [
-      "keep project knowledge in the store, and the harness's memory under its own rules",
-      "The store is the primary place for what the user wants, what is known about the project and how to work in it, saved without waiting to be asked; a memory your harness keeps of its own holds what is about you and your sessions, under that harness's own rules for when to update it.",
+      "search memories by content",
+      "find one by its content with `memory_search`",
+    ],
+    ["recall when asked what it knows", "always when they ask what you know"],
+    [
+      "treat a memory as background and trust the observation",
+      "When it conflicts with what you observe, trust the observation, then update or delete the memory.",
     ],
     [
-      "put current instructions and verified facts first, then the store over the harness's memory",
-      "The user's current instructions and verified facts take precedence over any memory; on anything about the project, the store takes precedence over older notes in your harness's memory.",
+      "save in the reply, unasked",
+      "Save to this store in the reply where you learn the fact, without waiting to be asked",
+    ],
+    ["update rather than duplicate", "update it rather than add another"],
+    ["save with memory_write", "Save with `memory_write`."],
+    [
+      "fall back on the command line",
+      "Without the `memory_*` tools, use the `mdmem` command line",
     ],
     [
-      "expect the changed-on-disk notice after a memory_write",
-      "After your own `memory_write`, your harness may report that a file in the store changed on disk: that is the write you just made, not another edit, and needs no re-read.",
-    ],
-    [
-      "write in the store's directory without the tools, and tell the user when a home store is out of reach",
-      "Without the mdmem tools, write `<name>.md` in the store's directory, then run `mdmem reindex`; delete with `mdmem delete <name>`. A home store, under `~/.mdmem/`, lies outside the project: a sandboxed agent may not reach it without the tools, so tell the user when you cannot save there.",
+      "tell the user when the store is out of reach",
+      "tell the user when you cannot reach the store",
     ],
   ])("the memory protocol says to %s", (_behavior, sentence) => {
-    // The template is hard-wrapped, so compare sentences across its line breaks.
-    expect(
-      getMemoryProtocol("/home/u/.mdmem/-p").replaceAll("\n", " ")
-    ).toContain(sentence);
+    expect(getMemoryProtocol("/home/u/.mdmem/-p")).toContain(sentence);
   });
 
   test("the consolidation prompt renders with no leftover placeholder", () => {
     const prompt = getConsolidatePrompt("/project/.mdmem");
     expect(prompt).not.toContain("{{");
     expect(prompt).toContain("Memory store: `/project/.mdmem`\n\n");
+    // The memory protocol no longer holds the format: the guides do.
+    expect(prompt).toContain(
+      "Run `mdmem --skill` and `mdmem --skill memories` before you start"
+    );
     expect(prompt).not.toContain("second store");
   });
 

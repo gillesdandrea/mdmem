@@ -124,6 +124,25 @@ The MCP tool descriptions are shorter. Each holds what a call needs, and
 9,664 to 6,554 bytes. IBM Bob loads every tool definition at the start of each
 session, so each Bob session saves that much.
 
+The memory protocol injected at session start is a note of nine lines. It went
+from 5,489 to 1,351 characters (from about 1,370 to 340 tokens) in all three
+agents. With this repository's store of 14 memories, session start went from
+7,628 to 3,490 characters, the index included. The note keeps what every session needs, and
+its last line says to run `mdmem --skill` before the first save of a session.
+The rest moved:
+
+- The memory format stays in `mdmem --skill`. The details of each type, links,
+  and the rule on another memory are in a new guide, `mdmem --skill memories`.
+  The changed-on-disk notice after a `memory_write` is in `mdmem --skill mcp`.
+- The rule on another memory applies only when the agent uses one, its
+  harness's own or a memory tool's such as Hindsight. IBM Bob keeps none.
+- Loading every `memory_*` tool in one request is in the MCP server's
+  instructions.
+- The per-prompt block's heading for changed memories says to open one with
+  `memory_read` before relying on it.
+- The consolidation prompt names `mdmem --skill` and `mdmem --skill memories`
+  as the source of the memory format.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added

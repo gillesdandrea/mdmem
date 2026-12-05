@@ -9,7 +9,9 @@ import { PACKAGE_ROOT } from "./package-root.ts";
  * can be tuned without touching code:
  *
  * - `memory-protocol.md`, the memory protocol: `mdmem hook <agent> protocol` injects
- *   it at session start, naming the project's store.
+ *   it at session start, naming the project's store. It is a session-start note of
+ *   ten lines at most that ends with when to run `mdmem --skill` (rule G4): the
+ *   rest of how to save lives in the skill.
  * - `consolidate.md`, the consolidation prompt served by `mdmem consolidate` and the
  *   MCP prompt `consolidate`.
  *
@@ -18,15 +20,6 @@ import { PACKAGE_ROOT } from "./package-root.ts";
  * past-sessions source names the agent's session history when its adapter reports one.
  */
 type TemplateName = "memory-protocol" | "consolidate";
-
-/**
- * The rendered memory protocol's size cap, in code points: about three times Claude
- * Code's own memory block (2,102 characters in its system prompt on 2026-10-21). Every
- * wired agent reads the protocol at every session start, clear and compaction, so it
- * stays near Claude's block plus what mdmem adds: the index rule, the MCP save loop
- * and the no-tools fallback.
- */
-export const PROTOCOL_MAX_CHARS = 6000;
 
 const PLACEHOLDER_RE = /\{\{(?<key>[^{}]*)\}\}/gu;
 

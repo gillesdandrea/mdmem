@@ -22,6 +22,7 @@ const GUIDES = await Promise.all(
   [
     { topic: undefined, name: "mdmem", file: "SKILL.md" },
     { topic: "mcp", name: "mdmem-mcp", file: "skills/mcp.md" },
+    { topic: "memories", name: "mdmem-memories", file: "skills/memories.md" },
   ].map(async (guide) => ({
     ...guide,
     args: guide.topic === undefined ? [] : [guide.topic],
@@ -146,6 +147,76 @@ describe.each(GUIDES)("the guide $name", (guide) => {
     for (const flag of flags) {
       expect(ACCEPTED_FLAGS, flag).toContain(flag);
     }
+  });
+});
+
+/** A guide's text with its hard wraps and their indentation undone, so a sentence reads across line breaks. */
+function unwrapped(file: string): string {
+  return (GUIDES.find((guide) => guide.file === file)?.text ?? "").replaceAll(
+    /\n */gu,
+    " "
+  );
+}
+
+describe("the rules the memory protocol moved into the guides", () => {
+  test.each([
+    [
+      "skills/memories.md",
+      "keep a user memory to what helps, with no judgement",
+      "`user`: who the user is, such as their role, expertise and preferences; keep to what helps you work with them, and leave out anything that reads as a judgement of them.",
+    ],
+    [
+      "skills/memories.md",
+      "save confirmations as well as corrections",
+      "`feedback`: save confirmed approaches as well as corrections, since a confirmation is as easy to lose.",
+    ],
+    [
+      "skills/memories.md",
+      "write absolute dates in a project memory",
+      '`project`: turn a relative date into an absolute one, since a later session cannot tell what "next week" meant.',
+    ],
+    [
+      "skills/memories.md",
+      "link memories liberally",
+      "Link related memories with `[[name]]`, liberally: a link to a memory not written yet marks one worth writing.",
+    ],
+    [
+      "skills/memories.md",
+      "ask what was non-obvious when asked to save what stays out",
+      "Asked to save something the store leaves out, ask what was non-obvious about it and save that instead.",
+    ],
+    [
+      "skills/memories.md",
+      "check a memory's claim about an external tool",
+      "Check a claim a memory makes about an external tool, library or service before acting on it or repeating it, since a memory records what was believed when it was written.",
+    ],
+    [
+      "skills/memories.md",
+      "keep project knowledge in the store, and another memory under its own rules",
+      "The store is the primary place for what the user wants, what is known about the project and how to work in it, saved without waiting to be asked. If you also use another memory, your harness's own or a tool's, it holds what is about you and your sessions, under its own rules for when to update it.",
+    ],
+    [
+      "skills/memories.md",
+      "put current instructions and verified facts first, then the store over another memory",
+      "The user's current instructions and verified facts take precedence over any memory; on anything about the project, the store takes precedence over older notes in that other memory.",
+    ],
+    [
+      "skills/memories.md",
+      "tell the user when a home store is out of reach",
+      "A home store, under `~/.mdmem/`, lies outside the project: a sandboxed agent may not reach it without the MCP tools, so tell the user when you cannot save there.",
+    ],
+    [
+      "skills/mcp.md",
+      "expect the changed-on-disk notice after a memory_write",
+      "After your own `memory_write`, your harness may report that a file in the store changed on disk: that is the write you just made, and needs no re-read.",
+    ],
+    [
+      "SKILL.md",
+      "name the memory an answer comes from",
+      "When an answer comes from a memory, name its path in the store, so the user can open or correct it.",
+    ],
+  ])("%s says to %s", (file, _behavior, sentence) => {
+    expect(unwrapped(file)).toContain(sentence);
   });
 });
 

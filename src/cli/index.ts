@@ -113,6 +113,7 @@ import {
 import type { CommandName } from "./parse.ts";
 import SKILL from "./SKILL.md" with { type: "text" };
 import MCP_SKILL from "./skills/mcp.md" with { type: "text" };
+import MEMORIES_SKILL from "./skills/memories.md" with { type: "text" };
 import { versionInfo, versionLine } from "./version.ts";
 
 /** Everything on stdin, once it closes: a memory's body or a hook's payload piped in. */
@@ -1530,7 +1531,10 @@ const runMcp = async (args: string[]): Promise<void> => {
 };
 
 /** The guides for agents compiled into mdmem besides the main skill, by topic: each prints as the skill mdmem-<topic>. */
-const SKILL_TOPICS: Readonly<Record<string, string>> = { mcp: MCP_SKILL };
+const SKILL_TOPICS: Readonly<Record<string, string>> = {
+  mcp: MCP_SKILL,
+  memories: MEMORIES_SKILL,
+};
 
 /** The topic that prints the index of the guides instead of a guide (rule G1). */
 const SKILL_INDEX = "list";
