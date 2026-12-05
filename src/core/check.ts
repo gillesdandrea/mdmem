@@ -264,6 +264,38 @@ export function pointerTarget(line: string): string | undefined {
   return matchPointer(line)?.target;
 }
 
+/** A pointer of an index as a listing gives it: its file, its title unescaped, its description or null without one. */
+export interface IndexPointer {
+  file: string;
+  title: string;
+  description: string | null;
+}
+
+/** A backslash escape in a pointer's title. */
+const TITLE_ESCAPE_RE = /\\(?<char>.)/gu;
+
+/** The pointers of `index`, in its order; its other lines are left out. */
+export function indexPointers(index: string): IndexPointer[] {
+  return index.split("\n").flatMap((line) => {
+    const match = matchPointer(line);
+    if (match === undefined) {
+      return [];
+    }
+    const separator = line.indexOf(DESCRIPTION_SEPARATOR, match.linkEnd);
+    const description =
+      separator === -1
+        ? ""
+        : line.slice(separator + DESCRIPTION_SEPARATOR.length).trim();
+    return [
+      {
+        file: match.target,
+        title: match.title.replaceAll(TITLE_ESCAPE_RE, "$<char>"),
+        description: description === "" ? null : description,
+      },
+    ];
+  });
+}
+
 /** A memory just saved: its file, its description, and its description before the save. */
 export interface SavedMemory {
   file: string;

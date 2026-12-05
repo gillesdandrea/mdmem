@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.list/1",
+  "title": "mdmem list --json",
+  "description": "The index's pointers. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.list/1" },
+    "store": {
+      "type": ["string", "null"],
+      "description": "The store's directory; null when the project has no store yet."
+    },
+    "items": {
+      "type": "array",
+      "description": "The index's pointers, in its order. Its other lines are left out.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": ["string", "null"] }
+        },
+        "required": ["file", "title", "description"],
+        "additionalProperties": false
+      }
+    },
+    "incomplete": {
+      "type": "boolean",
+      "description": "True when the store has no index to list."
+    },
+    "reason": {
+      "type": ["string", "null"],
+      "description": "Why the listing is incomplete; null when it is complete."
+    },
+    "next": {
+      "type": "array",
+      "description": "The commands left to run, such as mdmem reindex without an index.",
+      "items": { "type": "string" }
+    }
+  },
+  "required": ["schema", "store", "items", "incomplete", "reason", "next"],
+  "additionalProperties": false
+}

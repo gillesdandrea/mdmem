@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.status/1",
+  "title": "mdmem status --json",
+  "description": "The store, the check and each agent's wiring. It exits 3 when the outcome is not-set-up, 0 when it is ok. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.status/1" },
+    "outcome": {
+      "enum": ["ok", "not-set-up"],
+      "description": "not-set-up when no agent is wired in either scope."
+    },
+    "store": {
+      "type": ["object", "null"],
+      "description": "The project's store; with exists false, the home store the first save creates.",
+      "properties": {
+        "dir": { "type": "string" },
+        "placement": { "enum": ["home", "local"] },
+        "exists": { "type": "boolean" }
+      },
+      "required": ["dir", "placement", "exists"],
+      "additionalProperties": false
+    },
+    "memories": {
+      "type": "integer",
+      "description": "The memories that parse."
+    },
+    "check": {
+      "type": "object",
+      "properties": {
+        "problems": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["problems", "notes"],
+      "additionalProperties": false
+    },
+    "ignored": {
+      "type": ["boolean", "null"],
+      "description": "Whether git ignores a local store; null for a home store, with no store, or when git cannot tell."
+    },
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "enum": ["claude-code", "bob", "codex"] },
+          "title": { "type": "string" },
+          "enabled": {
+            "type": "boolean",
+            "description": "Some of mdmem's entries are present in some scope."
+          },
+          "wired": {
+            "type": "boolean",
+            "description": "Every entry of some scope is present."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scope": { "enum": ["global", "project"] },
+                "enabled": { "type": "boolean" },
+                "wired": { "type": "boolean" },
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": { "type": "string" },
+                      "file": { "type": "string" },
+                      "present": { "type": "boolean" },
+                      "unreadable": { "type": "boolean" }
+                    },
+                    "required": ["label", "file", "present", "unreadable"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["scope", "enabled", "wired", "entries"],
+              "additionalProperties": false
+            }
+          },
+          "problems": { "type": "array", "items": { "type": "string" } },
+          "warnings": { "type": "array", "items": { "type": "string" } },
+          "notes": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": [
+          "id",
+          "title",
+          "enabled",
+          "wired",
+          "scopes",
+          "problems",
+          "warnings",
+          "notes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "description": "About the project rather than one agent.",
+      "items": { "type": "string" }
+    },
+    "next": {
+      "type": "array",
+      "description": "mdmem enable --all when no agent is wired, the fix of each problem that is one mdmem command, mdmem doctor when a problem has another fix, and the consolidation of a home store a local store hides.",
+      "items": { "type": "string" }
+    }
+  },
+  "required": [
+    "schema",
+    "outcome",
+    "store",
+    "memories",
+    "check",
+    "ignored",
+    "agents",
+    "warnings",
+    "next"
+  ],
+  "additionalProperties": false
+}

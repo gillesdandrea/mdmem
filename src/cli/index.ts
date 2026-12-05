@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
 import { text } from "node:stream/consumers";
 
 import { GLOBAL_HOOK_FLAG } from "../adapters/adapter.ts";
@@ -20,6 +20,7 @@ import {
 } from "../adapters/index.ts";
 import {
   adapterContext,
+  checkNext,
   checkProject,
   createProjectStore,
   creationLines,
@@ -32,7 +33,12 @@ import {
   projectStatus,
 } from "../adapters/report.ts";
 import type { StoreCreation } from "../adapters/report.ts";
-import { checkSummary, reindex } from "../core/check.ts";
+import {
+  checkSummary,
+  INDEX_FILE,
+  indexPointers,
+  reindex,
+} from "../core/check.ts";
 import { exitCode } from "../core/exit-codes.ts";
 import type { ExitSlug } from "../core/exit-codes.ts";
 import { rootIsGitDir } from "../core/git.ts";
@@ -55,7 +61,6 @@ import {
   moveStoreDir,
   openStore,
   readDocument,
-  readIndex,
   removeMemory,
   saveMemory,
   searchMemories,
@@ -67,7 +72,7 @@ import type { WriteResult } from "../core/operations.ts";
 import { getConsolidatePrompt } from "../core/protocol.ts";
 import { RefusalError } from "../core/refusal.ts";
 import { sessionsDir } from "../core/session.ts";
-import type { Placement } from "../core/store.ts";
+import type { Placement, StoreLocation } from "../core/store.ts";
 import {
   homeStoresDir,
   locateStore,
@@ -100,6 +105,18 @@ const readStdin = (): Promise<string> => text(process.stdin);
 function print(msg = ""): void {
   process.stdout.write(`${msg}\n`);
 }
+
+/**
+ * A result under --json: one object on one line on stdout (rule C3), its schema id
+ * first (C4). Each schema id has its shape file in docs/schemas/, which a test
+ * compares with real output (C7).
+ */
+function printJson(schema: string, result: Record<string, unknown>): void {
+  print(JSON.stringify({ schema, ...result }));
+}
+
+/** The --json option, for the commands that print a result as JSON. */
+const JSON_OPTION = { json: { type: "boolean" } } as const;
 
 /** The width sentences are wrapped to, whatever the terminal's. */
 const WRAP_WIDTH = 80;
@@ -257,17 +274,50 @@ async function cmdReindex(args: string[]): Promise<void> {
   }
 }
 
-/** A project with no store yet has no memories: listing it says so, and creates nothing. */
+/** The result's last text lines: one `→ <command>` per command left to run (rule C6). */
+function printNext(next: readonly string[]): void {
+  for (const command of next) {
+    print(`→ ${command}`);
+  }
+}
+
+/**
+ * Print the index. It writes nothing (rule F1): a project with no store yet has no
+ * memories, and a store with no index says so and names the command that builds it.
+ */
 async function cmdList(args: string[]): Promise<void> {
-  noArguments("list", args);
+  const { values } = parseCommand("list", args, JSON_OPTION);
   const location = locateStore(process.cwd());
-  if (!location.exists) {
+  const store = location.exists ? storeAt(location) : undefined;
+  const index =
+    store?.exists(INDEX_FILE) === true
+      ? await store.view(INDEX_FILE)
+      : undefined;
+  const missing =
+    store !== undefined && index === undefined
+      ? `the store ${store.root} has no index, ${INDEX_FILE}`
+      : null;
+  const next = missing === null ? [] : ["mdmem reindex"];
+  if (values.json === true) {
+    printJson("mdmem.list/1", {
+      store: store?.root ?? null,
+      items: index === undefined ? [] : indexPointers(index),
+      incomplete: missing !== null,
+      reason: missing,
+      next,
+    });
+    return;
+  }
+  if (store === undefined) {
     print(
       `No memories yet: the first save creates the home store ${location.home}`
     );
-    return;
+  } else if (index === undefined) {
+    print(`The store ${store.root} has no index, ${INDEX_FILE}.`);
+  } else {
+    print(index);
   }
-  print(await readIndex(storeAt(location)));
+  printNext(next);
 }
 
 async function cmdRead(args: string[]): Promise<void> {
@@ -411,7 +461,12 @@ async function cmdSearch(args: string[]): Promise<void> {
     needs: "some words to search for",
     form: "mdmem search <word>...",
   };
-  const { positionals } = parseCommand("search", args, {}, needs);
+  const { values, positionals } = parseCommand(
+    "search",
+    args,
+    JSON_OPTION,
+    needs
+  );
   const query = positionals.join(" ").trim();
   if (!query) {
     throw usage(`mdmem search needs ${needs.needs}`, `Run \`${needs.form}\`.`);
@@ -419,6 +474,17 @@ async function cmdSearch(args: string[]): Promise<void> {
   // With no store yet, the store the first save creates holds nothing to find.
   const store = storeAt(locateStore(process.cwd()));
   const { hits, warnings } = await searchMemories(store, query);
+  if (values.json === true) {
+    // A memory left out makes the listing incomplete; its warning is the reason, so stderr stays empty.
+    printJson("mdmem.search/1", {
+      query,
+      items: hits.map(({ file, description }) => ({ file, description })),
+      incomplete: warnings.length > 0,
+      reason: warnings.length > 0 ? warnings.join(" ") : null,
+      next: [],
+    });
+    return;
+  }
   if (hits.length === 0) {
     print(`No memories matching "${query}".`);
   }
@@ -581,10 +647,53 @@ function printAgent(status: AgentStatus): void {
   }
 }
 
+/** An agent's status as `status --json` gives it. */
+function agentJson(status: AgentStatus): Record<string, unknown> {
+  return {
+    id: status.id,
+    title: status.title,
+    enabled: status.enabled,
+    wired: status.wired,
+    scopes: status.scopes.map(({ scope, enabled, wired, entries }) => ({
+      scope,
+      enabled,
+      wired,
+      entries: entries.map(({ label, file, present, unreadable }) => ({
+        label,
+        file,
+        present,
+        unreadable: unreadable ?? false,
+      })),
+    })),
+    problems: status.problems,
+    warnings: status.warnings,
+    notes: status.notes,
+  };
+}
+
 async function cmdStatus(args: string[]): Promise<void> {
-  noArguments("status", args);
+  const { values } = parseCommand("status", args, JSON_OPTION);
   const status = await projectStatus(locateContext(process.cwd()));
   const { store } = status;
+  // Set up here means some agent is wired, in either scope (rule F5): a store alone is read by no agent.
+  const setUp = status.agents.some(({ enabled }) => enabled);
+  if (!setUp) {
+    process.exitCode = exitCode("not-set-up");
+  }
+  if (values.json === true) {
+    // Not set up is a result, not an error (rule D5): its outcome is the exit status's slug.
+    printJson("mdmem.status/1", {
+      outcome: setUp ? "ok" : "not-set-up",
+      store: store ?? null,
+      memories: status.memoryCount,
+      check: { problems: status.check.problems, notes: status.check.notes },
+      ignored: status.ignored ?? null,
+      agents: status.agents.map(agentJson),
+      warnings: status.warnings,
+      next: status.next,
+    });
+    return;
+  }
   if (store?.exists === true) {
     print(`Store: ${store.placement}, ${store.dir}`);
     // Counts the memories that parse; the check's line counts the broken ones.
@@ -609,19 +718,33 @@ async function cmdStatus(args: string[]): Promise<void> {
   for (const problem of status.wiringProblems) {
     warn(problem);
   }
-  // Set up here means some agent is wired, in either scope (rule F5): a store alone is read by no agent.
-  if (!status.agents.some(({ enabled }) => enabled)) {
-    process.exitCode = exitCode("not-set-up");
-  }
+  printNext(status.next);
 }
 
+/** The check's verdict, a result even when negative (rules D5, D7): exit 1 only for problems found. */
 async function cmdDoctor(args: string[]): Promise<void> {
-  noArguments("doctor", args);
-  const check = await checkProject(locateContext(process.cwd()));
-  print(formatProjectCheck(check));
-  if (check.problems.length > 0) {
+  const { values } = parseCommand("doctor", args, JSON_OPTION);
+  const cwd = process.cwd();
+  const check = await checkProject(locateContext(cwd));
+  const next = checkNext(check);
+  const problems = check.problems.length > 0;
+  if (problems) {
     process.exitCode = exitCode("problems");
   }
+  if (values.json === true) {
+    const { placement, dir, exists } = locateStore(cwd);
+    printJson("mdmem.doctor/1", {
+      outcome: problems ? "problems" : "ok",
+      store: { placement, dir, exists },
+      memories: check.memoryCount,
+      problems: check.problems,
+      notes: check.notes,
+      next,
+    });
+    return;
+  }
+  print(formatProjectCheck(check));
+  printNext(next);
 }
 
 function cmdConsolidate(args: string[]): void {
@@ -661,6 +784,14 @@ function printIgnoreNote(root: string): void {
   if (localStoreIgnored(root) === false) {
     print(IGNORE_NOTE);
   }
+}
+
+/** After the store is moved to `to` or created there: committing it, when it is local and git does not ignore it (rule C6). */
+function commitNext(location: StoreLocation, to: Placement): string[] {
+  if (to !== "local" || localStoreIgnored(location.root) !== false) {
+    return [];
+  }
+  return [`git add ${relative(process.cwd(), location.local) || "."}`];
 }
 
 /**
@@ -704,6 +835,7 @@ async function moveStore(to: Placement): Promise<void> {
         await createProjectStore(cwd, new MemoryStore(dest, location.root))
       );
       print(reverseLine(to));
+      printNext(commitNext(location, to));
       return;
     }
     print(locationLine(location));
@@ -745,11 +877,29 @@ async function moveStore(to: Placement): Promise<void> {
     printIgnoreNote(location.root);
   }
   print(reverseLine(to));
+  printNext(commitNext(location, to));
 }
 
 /** Print every home store: its key, the project its project file names, its memory count, and whether that project is gone. */
-async function listStores(): Promise<void> {
+async function listStores(json: boolean): Promise<void> {
   const stores = await listHomeStores();
+  if (json) {
+    printJson("mdmem.store.list/1", {
+      items: stores.map(
+        ({ key, dir, project, projectMissing, memoryCount }) => ({
+          key,
+          dir,
+          project: project ?? null,
+          project_missing: projectMissing,
+          memories: memoryCount,
+        })
+      ),
+      incomplete: false,
+      reason: null,
+      next: [],
+    });
+    return;
+  }
   if (stores.length === 0) {
     print(`No home stores in ${homeStoresDir()}.`);
     return;
@@ -814,17 +964,31 @@ async function cmdImport(args: string[]): Promise<void> {
   const status = await getAdapter(IMPORTED_AGENT)?.status(
     adapterContext(cwd, store, environment.env, environment.home)
   );
-  if (status !== undefined && !status.enabled) {
+  const enable = status !== undefined && !status.enabled;
+  if (enable) {
     print(
-      "Claude Code is not enabled for mdmem, so it keeps saving to its own memory, and the store will fall behind it. Run `mdmem enable claude-code` to have it save to the store."
+      "Claude Code is not enabled for mdmem, so it keeps saving to its own memory, and the store will fall behind it."
     );
   }
+  // Merging duplicates, then wiring Claude Code so the store stops falling behind (rule C6).
+  printNext([
+    ...(result.merged ? ["mdmem consolidate"] : []),
+    ...(enable ? [`mdmem enable ${IMPORTED_AGENT}`] : []),
+  ]);
 }
 
 async function cmdStore(args: string[]): Promise<void> {
   const {
+    values,
     positionals: [action],
-  } = parseCommand("store", args, {}, { min: 0, max: 1 });
+  } = parseCommand("store", args, JSON_OPTION, { min: 0, max: 1 });
+  const json = values.json === true;
+  if (json && action !== "list") {
+    throw usage(
+      `--json is for mdmem store list only`,
+      "Run `mdmem store list --json`, or drop --json."
+    );
+  }
   if (action === undefined) {
     print(locationLine(locateStore(process.cwd())));
     return;
@@ -834,7 +998,7 @@ async function cmdStore(args: string[]): Promise<void> {
     return;
   }
   if (action === "list") {
-    await listStores();
+    await listStores(json);
     return;
   }
   throw usage(
