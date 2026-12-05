@@ -158,8 +158,8 @@ describe("a thing that does not exist exits 3", () => {
     );
   });
 
-  test("under --json, a usage error on read keeps the JSON form", () => {
-    const read = run(["read", "gone", "--json"]);
+  test("under --json, a usage error on delete keeps the JSON form", () => {
+    const read = run(["delete", "gone", "--json"]);
     expect(read.code).toBe(2);
     expect(JSON.parse(read.err).error.code).toBe("usage");
   });

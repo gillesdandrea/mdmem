@@ -44,6 +44,7 @@ expect_contains "add --body" "$added" "Saved from-flag.md"
 piped=$(printf 'Piped body.\n' | mdmem add --type feedback --name from-stdin --description "Body from stdin")
 expect_contains "add from stdin" "$piped" "Saved from-stdin.md"
 expect_contains "read" "$(mdmem read from-stdin)" "Piped body."
+expect_contains "read --json" "$(mdmem read from-stdin --json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).schema")" "mdmem.read/1"
 # No agent is wired under this HOME, so status exits 3.
 set +e; status=$(mdmem status); status_code=$?; set -e
 expect_contains "status" "$status" "Store: home"
