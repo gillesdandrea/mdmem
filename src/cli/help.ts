@@ -294,6 +294,7 @@ const PAGES: Record<string, CommandPage> = {
       NO_STORE,
       "--agent names an unknown agent",
       "--from names no directory, or this store's",
+      "--json is given: the prompt is a document for an agent to follow, not a result",
     ],
     exits: ["not-found", "failed"],
   },
@@ -365,6 +366,7 @@ const PAGES: Record<string, CommandPage> = {
       INDEX_OR_NESTED,
       "no memory has that name",
       "$VISUAL or $EDITOR is set and stdin is not a terminal: mdmem add --force saves a memory without one",
+      "--json is given: the editor needs a person at a terminal, and mdmem add --force --json saves a memory without one",
       "the editor exits with an error",
       "the editor removed the copy, so there is no edit to read",
       "the edit does not parse, changes the memory's name, or looks like it holds a secret",
@@ -373,9 +375,12 @@ const PAGES: Record<string, CommandPage> = {
     exits: ["not-found", "refused", "conflict", "failed"],
   },
   delete: {
-    usage: "mdmem delete <name>",
+    usage: "mdmem delete <name> [--json]",
     about:
       "Delete a memory, by its name or <name>.md, and remove its pointer from the index. The alias rm does the same.",
+    sections: [
+      jsonOption("mdmem.delete/1", "the file it deleted, and the warnings"),
+    ],
     example: "mdmem delete use-bun",
     refuses: [
       NO_NAME_GIVEN,
@@ -522,19 +527,34 @@ const PAGES: Record<string, CommandPage> = {
     exits: ["failed"],
   },
   version: {
-    usage: "mdmem version",
+    usage: "mdmem version [--json]",
     about:
       "Print mdmem's version, the one the MCP server reports, followed by the commit and the date it was built from. --version and -V do the same.",
+    sections: [
+      jsonOption(
+        "mdmem.version/1",
+        "the version, and the build's commit and date, null when mdmem runs from source"
+      ),
+    ],
     example: "mdmem --version",
     refuses: ["never"],
     exits: [],
   },
   "--skill": {
-    usage: "mdmem --skill [<topic> | list]",
+    usage: "mdmem --skill [<topic> | list [--json]]",
     about:
       "Print the guide for agents as a complete SKILL.md: when to save and recall memories, the command and the MCP tool for each task, and what to leave to the user. With a topic, print that topic's guide instead: mcp gives the MCP tools' rules. list prints each guide's command and description. The guides are compiled into mdmem, so they describe this version, and they print in any directory.",
+    sections: [
+      jsonOption(
+        "mdmem.skill.list/1",
+        "with list only, each guide's topic, command and description in items"
+      ),
+    ],
     example: "mdmem --skill mcp",
-    refuses: ["the topic is not one of mdmem's: list names them"],
+    refuses: [
+      "the topic is not one of mdmem's: list names them",
+      "--json is given with a guide, which is a document for an agent to read, not a result",
+    ],
     exits: ["not-found"],
   },
 };

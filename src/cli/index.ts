@@ -104,6 +104,7 @@ import {
   HELP_FLAGS,
   JSON_OPTION,
   parseCommand,
+  refuseJson,
   SETUP_OPTIONS,
   splitGlobalOptions,
   usage,
@@ -112,7 +113,7 @@ import {
 import type { CommandName } from "./parse.ts";
 import SKILL from "./SKILL.md" with { type: "text" };
 import MCP_SKILL from "./skills/mcp.md" with { type: "text" };
-import { versionLine } from "./version.ts";
+import { versionInfo, versionLine } from "./version.ts";
 
 /** Everything on stdin, once it closes: a memory's body or a hook's payload piped in. */
 const readStdin = (): Promise<string> => text(process.stdin);
@@ -280,7 +281,7 @@ async function cmdAdd(args: string[]): Promise<void> {
   reportWrite("Saved", result);
 }
 
-/** The one positional of `read`, `edit` and `delete`, a memory's name, and whether --json is given (only `read` takes it). */
+/** The one positional of `read`, `edit` and `delete`, a memory's name, and whether --json is given (`read` and `delete` take it). */
 function memoryName(
   command: string,
   args: string[],
@@ -423,6 +424,12 @@ function dieKeepingCopy(error: unknown, copy: string): never {
 }
 
 async function cmdEdit(args: string[]): Promise<void> {
+  // A program asks for --json; an editor needs a person at a terminal (rule A4).
+  refuseJson(
+    args,
+    "mdmem edit opens an editor for a person at a terminal, so it takes no --json",
+    "Run `mdmem add --force --json` with the memory's fields to overwrite it without an editor."
+  );
   const { name } = memoryName("edit", args);
   const store = resolveStore();
   const file = memoryFileFor(name);
@@ -484,7 +491,7 @@ async function cmdEdit(args: string[]): Promise<void> {
 }
 
 async function cmdDelete(args: string[]): Promise<void> {
-  const { name } = memoryName("delete", args);
+  const { name, json } = memoryName("delete", args, JSON_OPTION);
   const store = resolveStore();
   let result: WriteResult | null;
   try {
@@ -509,6 +516,15 @@ async function cmdDelete(args: string[]): Promise<void> {
       code: "not-found",
       hint: "Run `mdmem list` for the memories' names.",
     });
+  }
+  if (json) {
+    printJson("mdmem.delete/1", {
+      store: store.root,
+      file: result.file,
+      warnings: result.warnings,
+      next: [],
+    });
+    return;
   }
   reportWrite("Deleted", result);
 }
@@ -1083,6 +1099,12 @@ async function cmdDoctor(args: string[]): Promise<void> {
 }
 
 function cmdConsolidate(args: string[]): void {
+  // The prompt is the whole output, written for an agent: JSON would only wrap it in a string.
+  refuseJson(
+    args,
+    "mdmem consolidate prints a prompt for an agent to follow, not a result, so it takes no --json",
+    "Run `mdmem consolidate` without --json, and pass its output to an agent."
+  );
   const { values } = parseCommand("consolidate", args, CONSOLIDATE_OPTIONS);
   const adapter =
     values.agent === undefined ? undefined : getAdapter(values.agent);
@@ -1493,7 +1515,10 @@ function cmdPath(args: string[]): void {
 
 /** The version package.json declares, the one the MCP server reports too, then the build's commit and date. */
 function cmdVersion(args: string[]): void {
-  noArguments("version", args);
+  if (onlyJson("version", args)) {
+    printJson("mdmem.version/1", { ...versionInfo(), next: [] });
+    return;
+  }
   print(versionLine());
 }
 
@@ -1510,25 +1535,45 @@ const SKILL_TOPICS: Readonly<Record<string, string>> = { mcp: MCP_SKILL };
 /** The topic that prints the index of the guides instead of a guide (rule G1). */
 const SKILL_INDEX = "list";
 
-/** Print a guide compiled into mdmem: the main skill, a topic's, or with `list` the index of them all. */
+/**
+ * Print a guide compiled into mdmem: the main skill, a topic's, or with `list` the
+ * index of them all. Only the index is a result (rule C3): a guide is a document for
+ * an agent to read, which JSON would only wrap in a string.
+ */
 function cmdSkill(args: string[]): void {
   const {
+    values,
     positionals: [topic],
-  } = parseCommand("--skill", args, {}, { min: 0, max: 1 });
+  } = parseCommand("--skill", args, JSON_OPTION, { min: 0, max: 1 });
+  if (topic !== SKILL_INDEX) {
+    refuseJson(
+      args,
+      "mdmem --skill prints a guide for an agent to read, not a result, so it takes no --json",
+      `Run \`mdmem --skill\` without --json, or \`mdmem --skill ${SKILL_INDEX} --json\` for the guides' index.`
+    );
+  }
   if (topic === undefined) {
     process.stdout.write(SKILL);
     return;
   }
   if (topic === SKILL_INDEX) {
-    const guides: [string, string][] = [
-      ["mdmem --skill", SKILL],
-      ...Object.entries(SKILL_TOPICS).map(([name, guide]): [string, string] => [
-        `mdmem --skill ${name}`,
+    const items = [
+      { topic: null, command: "mdmem --skill", guide: SKILL },
+      ...Object.entries(SKILL_TOPICS).map(([name, guide]) => ({
+        topic: name,
+        command: `mdmem --skill ${name}`,
         guide,
-      ]),
-    ];
-    for (const [command, guide] of guides) {
-      print(`${command} — ${skillDescription(guide)}`);
+      })),
+    ].map(({ guide, ...item }) => ({
+      ...item,
+      description: skillDescription(guide),
+    }));
+    if (values.json === true) {
+      printJson("mdmem.skill.list/1", { items, next: [] });
+      return;
+    }
+    for (const { command, description } of items) {
+      print(`${command} — ${description}`);
     }
     return;
   }

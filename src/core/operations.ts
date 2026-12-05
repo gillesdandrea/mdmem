@@ -281,21 +281,20 @@ export interface DocumentPage {
   documents: DocumentInfo[];
   /** Set when more documents follow: pass it back as `cursor` to continue. */
   nextCursor?: string;
+  /** Whether the store has no index, which `mdmem reindex` builds. */
+  indexMissing: boolean;
 }
 
 /**
  * One page of the store's memory documents, sorted by path. The store is flat, so
  * `pathPrefix` filters top-level names; `cursor` is the last path of the previous page.
- * A missing index is created first, so the listing shows it;
- * if it can't be created, the rest is still listed.
+ * It writes nothing (rule F1): a missing index is reported, not created.
  */
 export async function listDocuments(
   store: MemoryStore,
   { pathPrefix = "", cursor }: { pathPrefix?: string; cursor?: string } = {}
 ): Promise<DocumentPage> {
-  if (!store.exists(INDEX_FILE)) {
-    await refreshIndex(store);
-  }
+  const indexMissing = !store.exists(INDEX_FILE);
   const all = await store.listDocuments();
   const matching = all.filter(
     ({ path }) =>
@@ -303,8 +302,8 @@ export async function listDocuments(
   );
   const documents = matching.slice(0, STORE_PAGE_SIZE);
   return matching.length > documents.length
-    ? { documents, nextCursor: documents.at(-1)?.path }
-    : { documents };
+    ? { documents, nextCursor: documents.at(-1)?.path, indexMissing }
+    : { documents, indexMissing };
 }
 
 export interface MemoryInput {

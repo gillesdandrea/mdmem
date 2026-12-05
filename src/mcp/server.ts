@@ -134,16 +134,26 @@ async function documentsListing(
   store: MemoryStore,
   options: { pathPrefix?: string; cursor?: string }
 ): Promise<string> {
-  const { documents, nextCursor } = await listDocuments(store, options);
-  if (documents.length === 0) {
-    return "No memory documents.";
-  }
-  const lines = documents.map(
-    ({ path, size, updated }) =>
-      `${path} — ${size} bytes — updated ${updated.toISOString()}`
+  const { documents, nextCursor, indexMissing } = await listDocuments(
+    store,
+    options
   );
+  const lines =
+    documents.length === 0
+      ? ["No memory documents."]
+      : documents.map(
+          ({ path, size, updated }) =>
+            `${path} — ${size} bytes — updated ${updated.toISOString()}`
+        );
   if (nextCursor !== undefined) {
     lines.push(`next cursor: ${nextCursor}`);
+  }
+  // Listing writes nothing (rule F1): it names a missing index and the command that builds it.
+  if (indexMissing) {
+    lines.push(
+      `The store ${store.root} has no index, ${INDEX_FILE}.`,
+      "→ mdmem reindex"
+    );
   }
   return lines.join("\n");
 }

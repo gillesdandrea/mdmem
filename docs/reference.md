@@ -208,7 +208,7 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem list [--json]` (alias `ls`) | Print the memory index, `MEMORY.md`. It writes nothing: without an index, it says so and ends with `→ mdmem reindex`. |
 | `mdmem read <name> [--json]` | Print one memory by its name (or `<name>.md`), or the index (`MEMORY.md`). It writes nothing: without an index, `mdmem read MEMORY.md` exits 3 and its hint names `mdmem reindex`. |
 | `mdmem edit <name>` | Edit a copy of a memory in `$VISUAL` or `$EDITOR`, then save it back and reindex (see [mdmem edit](#mdmem-edit)). |
-| `mdmem delete` (alias `rm`) `<name>` | Remove a memory by its name (or `<name>.md`). |
+| `mdmem delete <name> [--json]` (alias `rm`) | Remove a memory by its name (or `<name>.md`). |
 | `mdmem search [--json] <word>...` | Find the memories whose name, description, headings or body hold the words of the query, best match first. The arguments are the words, quoted or not. Each word is stemmed and matched on its own; quote text to require it as an exact phrase; common function words are ignored. |
 | `mdmem reindex [--json]` | Bring `MEMORY.md` up to date with the memories, keeping its other lines. |
 | `mdmem consolidate [--agent <agent>] [--from <dir>]` | Print the consolidation prompt. `--agent` points it at that agent's past sessions of the project, `--from` at a second store to fold in (see [Consolidation](#consolidation)). |
@@ -220,8 +220,8 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem store [local \| home \| list] [--json]` | Print the store's placement and path, move it to the other placement, or list every home store (see [Moving the store](#moving-the-store)). |
 | `mdmem import claude-code [--json]` | Import the memories Claude Code kept for the project, whether or not Claude Code is enabled, creating the store when there is none (see [Importing Claude Code's memories](#importing-claude-codes-memories)). |
 | `mdmem path [--json]` | Print the store directory, home or local. |
-| `mdmem version` (also `--version`, `-V`) | Print `mdmem`, its version (the one the MCP server reports), then the commit and the date it was built from: `mdmem 0.4.0 (970ae99 2026-12-05)`. A build from a source tree without git prints `unknown` for the commit; mdmem run from source prints `(unknown unknown)`. `-v` still works until 1.0. |
-| `mdmem --skill [<topic> \| list]` | Print the guide for agents, a complete `SKILL.md` compiled into mdmem: when to save and recall memories, the command and the MCP tool for each task, and what to leave to the user. `mdmem --skill mcp` prints the rules of the MCP tools instead, and `mdmem --skill list` lists each guide's command with its description. An unknown topic exits 3. The guides print in any directory. |
+| `mdmem version [--json]` (also `--version`, `-V`) | Print `mdmem`, its version (the one the MCP server reports), then the commit and the date it was built from: `mdmem 0.4.0 (970ae99 2026-12-05)`. A build from a source tree without git prints `unknown` for the commit; mdmem run from source prints `(unknown unknown)`, and `null` for both under `--json`. `-v` still works until 1.0. |
+| `mdmem --skill [<topic> \| list [--json]]` | Print the guide for agents, a complete `SKILL.md` compiled into mdmem: when to save and recall memories, the command and the MCP tool for each task, and what to leave to the user. `mdmem --skill mcp` prints the rules of the MCP tools instead, and `mdmem --skill list` lists each guide's command with its description. An unknown topic exits 3. The guides print in any directory. |
 | `mdmem mcp` | Run the MCP server over stdio. |
 | `mdmem hook <agent> <part> [--global]` | Run by an agent's hooks, not typed by hand (see [mdmem hook](#mdmem-hook)). |
 
@@ -252,7 +252,7 @@ stdout stays empty:
 {"schema":"mdmem.error/1","error":{"code":"usage","message":"unknown option --forse for mdmem add","hint":"Did you mean --force? Run `mdmem add --help` for its options."}}
 ```
 
-A command that takes no `--json` refuses it as an unknown option, in that JSON form.
+A command that takes no `--json` refuses it as a usage error, in that JSON form.
 
 The exit status says why a command stopped, and the `code` of a JSON error
 names the reason:
@@ -302,9 +302,24 @@ warnings go into the object instead of stderr:
 | `mdmem enable <agent…> --json` | `mdmem.enable/1` | [docs/schemas/mdmem.enable.1.json](schemas/mdmem.enable.1.json) |
 | `mdmem disable <agent…> --json` | `mdmem.disable/1` | [docs/schemas/mdmem.disable.1.json](schemas/mdmem.disable.1.json) |
 | `mdmem setup ... --json` | `mdmem.setup/1` | [docs/schemas/mdmem.setup.1.json](schemas/mdmem.setup.1.json) |
+| `mdmem delete <name> --json` | `mdmem.delete/1` | [docs/schemas/mdmem.delete.1.json](schemas/mdmem.delete.1.json) |
+| `mdmem version --json` (also `--version`, `-V`) | `mdmem.version/1` | [docs/schemas/mdmem.version.1.json](schemas/mdmem.version.1.json) |
+| `mdmem --skill list --json` | `mdmem.skill.list/1` | [docs/schemas/mdmem.skill.list.1.json](schemas/mdmem.skill.list.1.json) |
 
-`edit`, `delete`, `consolidate`, `version`, `--skill`, `hook` and `mcp` take no
-`--json`.
+Three commands print no result in this sense, so `--json` there is a usage
+error whose message gives the reason:
+
+- `mdmem consolidate` prints a prompt for an agent to follow. The prompt is the
+  whole output, and JSON would only wrap it in a string.
+- `mdmem --skill` and `mdmem --skill <topic>` print a guide, a Markdown document
+  an agent reads as it is, for the same reason. `mdmem --skill list` is a
+  listing of the guides, so it takes `--json`.
+- `mdmem edit` opens an editor, which needs a person at a terminal. A caller
+  that asks for `--json` is a program, which cannot use an editor.
+  `mdmem add --force --json` overwrites a memory without one.
+
+`hook` and `mcp` take no `--json` either: `hook` prints what the agent's hook
+expects, and `mcp` speaks MCP over stdio.
 
 Each shape file is a JSON Schema, and the tests compare each command's real
 output with it. Every field is always present, `null` when it has no value. The
@@ -1080,7 +1095,7 @@ rest of the rules this section describes.
 
 | Tool | Purpose |
 |---|---|
-| `memory_list` | With no arguments, list the stores: mdmem serves one, named after the project directory. Its description names its placement and directory, with `MEMORY.md` as its index. With `store`, list its documents by path, with size and last-updated date. `path_prefix` filters by path; `cursor` continues a long listing. |
+| `memory_list` | With no arguments, list the stores: mdmem serves one, named after the project directory. Its description names its placement and directory, with `MEMORY.md` as its index. With `store`, list its documents by path, with size and last-updated date. `path_prefix` filters by path; `cursor` continues a long listing. It writes nothing: without `MEMORY.md`, it lists the memories, then says the store has no index and ends with `→ mdmem reindex`. |
 | `memory_read` | Read one document by `path` (`uses-bun.md`, or the index `MEMORY.md`), with its version token. The result opens with a line naming the store that answered, `Store: <id> (<placement>, <path>)`: the id `memory_list` gives it, `home` or `local`, and its directory. The structured result carries the same: `store` (`id`, `placement` and `path`), `path`, `content` and `version`. Reading writes nothing: without an index, a read of `MEMORY.md` is an error result naming `mdmem reindex`. |
 | `memory_write` | Write a whole memory document at `path`. Pass the memory as `description`, `type` and `body`, and optionally `name`, which defaults to `path` without `.md`: mdmem writes them as valid YAML frontmatter, so any character is safe in them. Or pass the whole document, frontmatter included, as `content`. A call that mixes the two forms, or leaves out `description`, `type` or `body`, is refused. The name must match the file name, in kebab-case or snake_case. Frontmatter that is not valid YAML is refused with its line and column, and, when the mistake is a value's quoting, how to fix it. `MEMORY.md`, paths inside a directory, and content that looks like it holds a secret are refused. With no store yet, the first write creates the home store, and its result opens with the lines `mdmem add` prints for that. A line says what the write did to the memory's pointer in `MEMORY.md`: `pointer added`, `pointer updated` or `unchanged`. The structured result carries what the text says: `file`, `version`, `index` (what became of that pointer), `warnings`, and, on the write that created the store, `created` (the store's path and placement, the import's lines, and for a local store whether git ignores it). |
 | `memory_delete` | Delete a memory document at `path`. `MEMORY.md` and paths inside a directory are refused. |

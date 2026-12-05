@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.delete/1",
+  "title": "mdmem delete --json",
+  "description": "The memory deleted. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.delete/1" },
+    "store": { "type": "string", "description": "The store's directory." },
+    "file": {
+      "type": "string",
+      "description": "The memory's file, <name>.md, now deleted."
+    },
+    "warnings": {
+      "type": "array",
+      "description": "The deletion's warnings, such as a memory that does not parse while the index is updated. Under --json they are here, not on stderr.",
+      "items": { "type": "string" }
+    },
+    "next": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["schema", "store", "file", "warnings", "next"],
+  "additionalProperties": false
+}
