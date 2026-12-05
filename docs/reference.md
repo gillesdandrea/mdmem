@@ -319,7 +319,7 @@ The store /home/me/app/.mdmem has no index, MEMORY.md.
 |---|---|---|
 | `mdmem list` | `mdmem reindex` | the store has no index |
 | `mdmem doctor` | the fix, such as `mdmem reindex` or `mdmem enable claude-code` | a problem's whole fix is one mdmem command |
-| `mdmem status` | `mdmem enable --all` | no agent is wired |
+| `mdmem status` | `mdmem setup` | no agent is wired |
 | `mdmem status` | each problem's fix, as for `doctor` | a problem's whole fix is one mdmem command |
 | `mdmem status` | `mdmem doctor` | some problem's fix takes more than one command |
 | `mdmem status` | `mdmem consolidate --from <home store>` | a local store hides a home store that holds memories |

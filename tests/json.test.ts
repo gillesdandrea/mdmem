@@ -496,11 +496,11 @@ describe("import claude-code names what is left to do (C6)", () => {
 });
 
 describe("status --json", () => {
-  test("where no agent is wired, the outcome is not-set-up, exit 3, and next names enable and each fix", async () => {
+  test("where no agent is wired, the outcome is not-set-up, exit 3, and next names setup and each fix", async () => {
     const store = await storeWithoutIndex();
     const status = run("status");
     expect(status.code).toBe(3);
-    expect(status.out).toEndWith("\n→ mdmem enable --all\n→ mdmem reindex\n");
+    expect(status.out).toEndWith("\n→ mdmem setup\n→ mdmem reindex\n");
     const { code, json } = await runJson("mdmem.status/1", "status");
     expect(code).toBe(3);
     expect(json).toMatchObject({
@@ -513,7 +513,7 @@ describe("status --json", () => {
         ],
         notes: [],
       },
-      next: ["mdmem enable --all", "mdmem reindex"],
+      next: ["mdmem setup", "mdmem reindex"],
     });
     expect((json.agents as { id: string }[]).map(({ id }) => id)).toEqual([
       "claude-code",
@@ -586,11 +586,11 @@ describe("status --json", () => {
     expect(run("reindex").code).toBe(0);
     const status = run("status");
     expect(status.out).toEndWith(
-      `\n→ mdmem enable --all\n→ mdmem consolidate --from ${home}\n`
+      `\n→ mdmem setup\n→ mdmem consolidate --from ${home}\n`
     );
     const { json, err } = await runJson("mdmem.status/1", "status");
     expect(json.next).toEqual([
-      "mdmem enable --all",
+      "mdmem setup",
       `mdmem consolidate --from ${home}`,
     ]);
     expect(json.warnings).toEqual([expect.stringContaining(home)]);
