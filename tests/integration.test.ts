@@ -14,7 +14,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { z } from "zod";
 
@@ -1106,6 +1106,15 @@ function runCli(root: string, ...args: string[]) {
   return runCliWith(root, args, {});
 }
 
+/** Run the CLI from `cwd` with the temp home and agent directories of the project at `root`. */
+function runFrom(cwd: string, root: string, ...args: string[]) {
+  return runCliWith(cwd, args, {
+    HOME: join(root, "home"),
+    CLAUDE_CONFIG_DIR: join(root, "claude-config"),
+    CODEX_HOME: join(root, "codex-home"),
+  });
+}
+
 /** An editor for `mdmem edit`: a shell script in `root` that runs `command` on the file it is given as $1. */
 async function editorScript(root: string, command: string): Promise<string> {
   const path = join(root, "editor.sh");
@@ -1701,7 +1710,9 @@ describe("cli", () => {
       ];
       for (const command of commands) {
         expect(
-          lines.filter((line) => line.startsWith(`  ${command} `))
+          lines.filter((line) =>
+            new RegExp(`^ {2}${command}[ ,]`, "u").test(line)
+          )
         ).toHaveLength(1);
       }
       expect(lines.some((line) => line.startsWith("  -V, --version "))).toBe(
@@ -1729,7 +1740,7 @@ describe("cli", () => {
       expect(page.err).toBe("");
       expect(runCli(root, "add", "--help").out).toBe(page.out);
       expect(runCli(root, "add", "--name", "x", "-h").out).toBe(page.out);
-      expect(page.out).toStartWith("Usage: mdmem add ");
+      expect(page.out).toStartWith("Usage: mdmem [-C <dir>] add ");
       expect(page.out).toContain("Example:\n  mdmem add ");
       expect(page.out).toContain(
         "Refuses when:\n  --type is missing or not a memory type\n"
@@ -1779,6 +1790,87 @@ describe("cli", () => {
       expect(runCli(root, "check", "-h").out).toBe(
         runCli(root, "doctor", "-h").out
       );
+      expect(runCli(root, "ls", "-h").out).toBe(runCli(root, "list", "-h").out);
+    });
+  });
+
+  test("ls runs list, and the root help shows list, ls and delete, rm on one line each", async () => {
+    await withCliProject(async (root, store) => {
+      await seedMemories(store, 1);
+      const list = runCli(root, "list");
+      expect(list.code).toBe(0);
+      expect(runCli(root, "ls")).toEqual(list);
+      expect(runCli(root, "ls", "--json")).toEqual(
+        runCli(root, "list", "--json")
+      );
+      const lines = runCli(root, "--help").out.split("\n");
+      for (const names of ["list, ls", "delete, rm <name>", "doctor, check"]) {
+        expect(
+          lines.filter((line) => line.startsWith(`  ${names} `))
+        ).toHaveLength(1);
+      }
+    });
+  });
+
+  describe("-C <dir>", () => {
+    test("runs a command as if mdmem were started in <dir>, from an unrelated directory", async () => {
+      await withCliProject(async (root, store) => {
+        await seedMemories(store, 2);
+        const elsewhere = await realpath(
+          await mkdtemp(join(tmpdir(), "mdmem-elsewhere-"))
+        );
+        try {
+          for (const command of ["status", "list", "path", "doctor"]) {
+            const there = runFrom(elsewhere, root, "-C", root, command);
+            expect(there, command).toEqual(runCli(root, command));
+          }
+          expect(runFrom(elsewhere, root, "-C", root, "path").out).toBe(
+            `${store.root}\n`
+          );
+          // a relative <dir> is read from the current directory, and --json still comes before the command
+          expect(
+            runFrom(dirname(root), root, "--json", "-C", basename(root), "list")
+          ).toEqual(runCli(root, "list", "--json"));
+        } finally {
+          await rm(elsewhere, { recursive: true, force: true });
+        }
+      });
+    });
+
+    test("a directory that does not exist, a file, or no directory at all exits 2 and names it", async () => {
+      await withCliProject(async (root) => {
+        const missing = runCli(root, "-C", "/no/such/dir", "list");
+        expect(missing.code).toBe(2);
+        expect(missing.out).toBe("");
+        expect(missing.err).toBe(
+          "mdmem: -C /no/such/dir: no such directory\nhint: Pass -C a directory that exists.\n"
+        );
+        await writeFile(join(root, "file"), "", "utf-8");
+        const file = runCli(root, "-C", "file", "status");
+        expect(file.code).toBe(2);
+        expect(file.err).toStartWith("mdmem: -C file: not a directory\n");
+        const none = runCli(root, "-C");
+        expect(none.code).toBe(2);
+        expect(none.err).toBe(
+          "mdmem: -C needs a directory\nhint: Run `mdmem -C <dir> <command>`.\n"
+        );
+        const json = runCli(root, "-C", "/no/such/dir", "list", "--json");
+        expect(json.code).toBe(2);
+        expect(JSON.parse(json.err).error.code).toBe("usage");
+      });
+    });
+
+    test("hook and mcp refuse it: the agent starts them in its project", async () => {
+      await withCliProject((root) => {
+        for (const command of ["hook", "mcp"]) {
+          const refused = runCli(root, "-C", root, command);
+          expect(refused.code, command).toBe(2);
+          expect(refused.out).toBe("");
+          expect(refused.err).toBe(
+            `mdmem: -C does not apply to mdmem ${command}\nhint: Leave -C out: the agent starts mdmem ${command} in its project.\n`
+          );
+        }
+      });
     });
   });
 

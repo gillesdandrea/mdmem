@@ -19,7 +19,7 @@ names of Claude Code's memory tools.
 
 | Task | Command line | MCP tool |
 |---|---|---|
-| Read the index | `mdmem list` | `memory_read` of `MEMORY.md` |
+| Read the index | `mdmem list` or `ls` | `memory_read` of `MEMORY.md` |
 | Find memories by content | `mdmem search <word>` | `memory_search` |
 | Read a memory | `mdmem read <name>` | `memory_read` |
 | Save a new memory | `mdmem add` | `memory_write`, `if_version` `new` |
@@ -143,4 +143,5 @@ those that belong to the user.
 
 The installed mdmem is the authority on syntax: `mdmem --help` lists the
 commands, and `mdmem add --help` shows one command's options, an example and its
-refusals.
+refusals. To reach another project's store, put `-C <dir>` before the command,
+as in `mdmem -C <dir> status`; `hook` and `mcp` refuse it.

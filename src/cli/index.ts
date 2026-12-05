@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
@@ -98,10 +98,12 @@ import {
   asksForHelp,
   CONSOLIDATE_OPTIONS,
   didYouMean,
+  DIR_FLAG,
   HELP_FLAGS,
   JSON_OPTION,
   parseCommand,
   SETUP_OPTIONS,
+  splitGlobalOptions,
   usage,
   WIRING_OPTIONS,
 } from "./parse.ts";
@@ -1246,6 +1248,7 @@ const COMMANDS: Record<CommandName, (args: string[]) => Promise<void> | void> =
   {
     add: (args) => cmdAdd(args),
     list: (args) => cmdList(args),
+    ls: (args) => cmdList(args),
     read: (args) => cmdRead(args),
     edit: (args) => cmdEdit(args),
     delete: (args) => cmdDelete(args),
@@ -1298,11 +1301,25 @@ function fail(error: unknown, json: boolean): void {
   process.exitCode = exitCode(code);
 }
 
+/** Make `dir` the current directory, so the command runs as if mdmem were started there (rule A5). */
+function enterDir(dir: string): void {
+  const stats = statSync(dir, { throwIfNoEntry: false });
+  if (stats === undefined || !stats.isDirectory()) {
+    throw usage(
+      `${DIR_FLAG} ${dir}: ${stats === undefined ? "no such directory" : "not a directory"}`,
+      `Pass ${DIR_FLAG} a directory that exists.`
+    );
+  }
+  process.chdir(dir);
+}
+
 async function run(argv: string[]): Promise<void> {
-  // --json may come before the command too: it moves after it, where the command's own options are.
-  const leading = argv.findIndex((arg) => arg !== "--json");
-  const [first, ...rest] =
-    leading === -1 ? [] : [...argv.slice(leading), ...argv.slice(0, leading)];
+  // -C and --json may come before the command; --json moves after it, where the command's own options are.
+  const global = splitGlobalOptions(argv);
+  for (const dir of global.dirs) {
+    enterDir(dir);
+  }
+  const [first, ...rest] = global.argv;
   // Bare, mdmem prints its page on stderr and exits 2: a script that ran it with no argument did nothing (rule A6).
   if (first === undefined) {
     process.stderr.write(`${topLevelHelp()}\n`);

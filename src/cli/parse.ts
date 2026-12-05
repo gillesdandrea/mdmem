@@ -1,6 +1,8 @@
 import { parseArgs } from "node:util";
 import type { ParseArgsOptionsConfig } from "node:util";
 
+import { adapterIds } from "../adapters/index.ts";
+import { MEMORY_TYPES } from "../core/memory.ts";
 import { RefusalError } from "../core/refusal.ts";
 
 /** A usage error (exit 2): the command line is wrong, and nothing was done. */
@@ -223,14 +225,20 @@ const ONE: Positionals = { min: 1, max: 1 };
 const ANY: Positionals = { min: 0, max: Number.POSITIVE_INFINITY };
 
 /**
- * Every command's options and the count of its positional arguments, as its
- * handler passes them to `parseCommand`. The skill's test parses every command
- * line the skill gives with `parseCommandLine`, so the skill names only what the
- * CLI accepts (rule G2).
+ * Every command's options, the values of those that take only some, and the count
+ * of its positional arguments, as its handler passes them to `parseCommand`. The
+ * skill's test parses every command line the skill gives with `parseCommandLine`,
+ * so the skill names only what the CLI accepts (rule G2); the help's test checks
+ * that each command's page names every option and value here (rule E5).
  */
 export const COMMAND_LINES = {
-  add: { options: ADD_OPTIONS, positionals: NONE },
+  add: {
+    options: ADD_OPTIONS,
+    positionals: NONE,
+    values: { type: MEMORY_TYPES },
+  },
   list: { options: JSON_OPTION, positionals: NONE },
+  ls: { options: JSON_OPTION, positionals: NONE },
   read: { options: {}, positionals: ONE },
   edit: { options: {}, positionals: ONE },
   delete: { options: {}, positionals: ONE },
@@ -239,7 +247,11 @@ export const COMMAND_LINES = {
   reindex: { options: {}, positionals: NONE },
   doctor: { options: JSON_OPTION, positionals: NONE },
   check: { options: JSON_OPTION, positionals: NONE },
-  consolidate: { options: CONSOLIDATE_OPTIONS, positionals: NONE },
+  consolidate: {
+    options: CONSOLIDATE_OPTIONS,
+    positionals: NONE,
+    values: { agent: adapterIds() },
+  },
   setup: { options: SETUP_OPTIONS, positionals: ANY },
   enable: { options: WIRING_OPTIONS, positionals: ANY },
   disable: { options: WIRING_OPTIONS, positionals: ANY },
@@ -256,7 +268,11 @@ export const COMMAND_LINES = {
   hook: { options: { global: { type: "boolean" } }, positionals: ANY },
 } as const satisfies Record<
   string,
-  { options: ParseArgsOptionsConfig; positionals: Positionals }
+  {
+    options: ParseArgsOptionsConfig;
+    positionals: Positionals;
+    values?: Record<string, readonly string[]>;
+  }
 >;
 
 export type CommandName = keyof typeof COMMAND_LINES;
@@ -268,9 +284,64 @@ export function asksForHelp(args: readonly string[]): boolean {
   return optionArgs(args).some((arg) => HELP_FLAGS.has(arg));
 }
 
-/** Every flag some command accepts, with the help flags and the commands spelled as flags. */
+/** The flag before the command that runs it as if mdmem were started in another directory (rules A5, B4). */
+export const DIR_FLAG = "-C";
+
+/** The commands -C does not apply to: an agent starts them in its project, and they find the project there. */
+const NO_DIR_COMMANDS: ReadonlySet<string> = new Set(["hook", "mcp"]);
+
+/** Whether `command` takes -C. */
+export function takesDir(command: string): boolean {
+  return !NO_DIR_COMMANDS.has(command);
+}
+
+/**
+ * `argv` with the options before the command taken out: each `-C <dir>`, in
+ * order, and `--json`, which moves after the command, where the command's own
+ * options are. With no command, `argv` is empty.
+ */
+export function splitGlobalOptions(argv: readonly string[]): {
+  dirs: string[];
+  argv: string[];
+} {
+  const dirs: string[] = [];
+  let json = false;
+  let i = 0;
+  for (; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--json") {
+      json = true;
+    } else if (arg === DIR_FLAG) {
+      i += 1;
+      const dir = argv[i];
+      if (dir === undefined) {
+        throw usage(
+          `${DIR_FLAG} needs a directory`,
+          `Run \`mdmem ${DIR_FLAG} <dir> <command>\`.`
+        );
+      }
+      dirs.push(dir);
+    } else {
+      break;
+    }
+  }
+  const [command, ...rest] = argv.slice(i);
+  if (command === undefined) {
+    return { dirs, argv: [] };
+  }
+  if (dirs.length > 0 && !takesDir(command)) {
+    throw usage(
+      `${DIR_FLAG} does not apply to mdmem ${command}`,
+      `Leave ${DIR_FLAG} out: the agent starts mdmem ${command} in its project.`
+    );
+  }
+  return { dirs, argv: [command, ...rest, ...(json ? ["--json"] : [])] };
+}
+
+/** Every flag some command accepts, with the help flags, -C and the commands spelled as flags. */
 export const ACCEPTED_FLAGS: readonly string[] = [
   ...HELP_FLAGS,
+  DIR_FLAG,
   ...Object.keys(COMMAND_LINES).filter((name) => name.startsWith("-")),
   ...Object.values(COMMAND_LINES).flatMap(({ options }) =>
     Object.keys(options).map((option) => `--${option}`)
@@ -279,7 +350,7 @@ export const ACCEPTED_FLAGS: readonly string[] = [
 
 /** `argv`, the words after `mdmem`, parsed as the CLI parses them: throws the usage error it would print. */
 export function parseCommandLine(argv: readonly string[]): void {
-  const [command = "", ...args] = argv;
+  const [command = "", ...args] = splitGlobalOptions(argv).argv;
   // `mdmem help [<command>]` and `mdmem --help` print a page before any parsing.
   if (command === "help" || HELP_FLAGS.has(command)) {
     return;

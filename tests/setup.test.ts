@@ -290,7 +290,7 @@ describe("setup --help", () => {
   test("shows every flag setup accepts, the agents and the files per scope", () => {
     const page = run(["setup", "--help"]);
     expect(page.code).toBe(0);
-    expect(page.out).toStartWith("Usage: mdmem setup [<agent>…] ");
+    expect(page.out).toStartWith("Usage: mdmem [-C <dir>] setup [<agent>…] ");
     for (const flag of [
       "--check",
       "--remove",
