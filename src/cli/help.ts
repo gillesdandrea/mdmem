@@ -3,6 +3,7 @@ import { EXIT_CODES } from "../core/exit-codes.ts";
 import type { ExitSlug } from "../core/exit-codes.ts";
 import { HOOK_AGENTS, HOOK_PARTS } from "../core/hook.ts";
 import { MEMORY_TYPES } from "../core/memory.ts";
+import { DIR_FLAG, takesDir } from "./parse.ts";
 
 /**
  * The CLI's help: the top-level page, which lists the commands in three groups by
@@ -11,7 +12,7 @@ import { MEMORY_TYPES } from "../core/memory.ts";
  * (GLOSSARY.md): store, memory, index, wiring, scope, check, note, consolidation.
  */
 
-export const USAGE_LINE = "Usage: mdmem <command> [options]";
+export const USAGE_LINE = "Usage: mdmem [-C <dir>] <command> [options]";
 export const HELP_FOOTER =
   "Use mdmem <command> --help for a command's arguments and flags.";
 
@@ -368,7 +369,7 @@ const PAGES: Record<string, CommandPage> = {
   list: {
     usage: "mdmem list [--json]",
     about:
-      "Print the index: one pointer per memory, as agents read it at the start of every session. It writes nothing: when the store has no index, it says so and ends with → mdmem reindex, the command that builds one.",
+      "Print the index: one pointer per memory, as agents read it at the start of every session. It writes nothing: when the store has no index, it says so and ends with → mdmem reindex, the command that builds one. The alias ls does the same.",
     sections: [
       jsonOption(
         "mdmem.list/1",
@@ -511,6 +512,7 @@ const PAGES: Record<string, CommandPage> = {
 
 /** Other names a command answers to, and the command whose page they share. */
 const ALIASES: Record<string, string> = {
+  ls: "list",
   rm: "delete",
   check: "doctor",
   "--version": "version",
@@ -544,7 +546,7 @@ const GROUPS: readonly { heading: string; rows: readonly Row[] }[] = [
         "import claude-code",
         "Import Claude Code's memories of the project into the store",
       ],
-      ["doctor | check", "Check the store and the agents' wiring"],
+      ["doctor, check", "Check the store and the agents' wiring"],
       [
         "consolidate [--agent <agent>] [--from <dir>]",
         "Print a prompt that has an agent consolidate the store",
@@ -557,8 +559,8 @@ const GROUPS: readonly { heading: string; rows: readonly Row[] }[] = [
       ["add", "Save a memory"],
       ["read <name>", "Print a memory or the index"],
       ["edit <name>", "Edit a memory in $VISUAL or $EDITOR"],
-      ["delete <name>", "Delete a memory"],
-      ["list", "Print the index"],
+      ["delete, rm <name>", "Delete a memory"],
+      ["list, ls", "Print the index"],
       ["search <query>", "Find the memories that match some words"],
       ["reindex", "Bring the index up to date with the memories"],
       ["path", "Print the store's directory"],
@@ -577,6 +579,7 @@ const GROUPS: readonly { heading: string; rows: readonly Row[] }[] = [
 ];
 
 const OPTIONS: readonly Row[] = [
+  ["-C <dir>", "Run the command as if mdmem were started in <dir>"],
   ["-h, --help", "Show this help, or a command's"],
   ["-V, --version", "Print mdmem's version, commit and build date"],
   ["--skill", "Print the guide for agents"],
@@ -678,11 +681,16 @@ export function topLevelHelp(): string {
 
 /** The page of `command` or one of its aliases, or undefined when it has none. */
 export function commandHelp(command: string): string | undefined {
-  const page = PAGES[ALIASES[command] ?? command];
+  const name = ALIASES[command] ?? command;
+  const page = PAGES[name];
   if (page === undefined) {
     return undefined;
   }
-  const lines = [`Usage: ${page.usage}`, "", ...wrap(page.about), ""];
+  // -C goes before the command, so the usage line shows it there (rule E5).
+  const usageLine = takesDir(name)
+    ? page.usage.replace(/^mdmem /u, `mdmem [${DIR_FLAG} <dir>] `)
+    : page.usage;
+  const lines = [`Usage: ${usageLine}`, "", ...wrap(page.about), ""];
   for (const block of page.sections ?? []) {
     lines.push(...section(block));
   }

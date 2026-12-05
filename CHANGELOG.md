@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mdmem disable` still work.
 - **`claude` names Claude Code** in `mdmem setup`, `mdmem enable` and
   `mdmem disable`, beside `claude-code`.
+- **`-C <dir>`** before a command runs it as if mdmem had been started in
+  `<dir>`, so `mdmem -C ~/src/other status` works from any directory. A
+  directory that does not exist exits 2 and names it. `hook` and `mcp` refuse
+  `-C`: the agent starts them in its project.
+- **`mdmem ls`** runs `mdmem list`. The top-level help shows each alias on its
+  command's line: `list, ls`, `delete, rm` and `doctor, check`.
 
 ### Changed
 

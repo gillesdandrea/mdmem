@@ -205,7 +205,7 @@ mdmem add --type feedback --name uses-bun \
 | Command | Purpose |
 |---|---|
 | `mdmem add --type <t> --name <n> --description <d> [--body <text>] [--force]` | Save a memory. The body may also be piped on stdin. With no store yet, `add` creates one first: the home store, unless a local store exists. It refuses an existing name unless `--force`, and refuses a `--force` overwrite if the memory changes while it is saved. |
-| `mdmem list [--json]` | Print the memory index, `MEMORY.md`. It writes nothing: without an index, it says so and ends with `→ mdmem reindex`. |
+| `mdmem list [--json]` (alias `ls`) | Print the memory index, `MEMORY.md`. It writes nothing: without an index, it says so and ends with `→ mdmem reindex`. |
 | `mdmem read <name>` | Print one memory by its name (or `<name>.md`), or the index (`MEMORY.md`). |
 | `mdmem edit <name>` | Edit a copy of a memory in `$VISUAL` or `$EDITOR`, then save it back and reindex (see [mdmem edit](#mdmem-edit)). |
 | `mdmem delete` (alias `rm`) `<name>` | Remove a memory by its name (or `<name>.md`). |
@@ -227,6 +227,12 @@ mdmem add --type feedback --name uses-bun \
 
 Agents: `claude-code` (or `claude`), `bob`, `codex`. Memory types: `user`, `feedback`,
 `project`, `reference`.
+
+Every command but `hook` and `mcp` takes `-C <dir>` before it, and then runs
+as if mdmem had been started in `<dir>`: `mdmem -C ~/src/other status` shows
+that project's store from any directory. A `<dir>` that does not exist, or is
+a file, exits 2 and names it. `hook` and `mcp` refuse `-C`, since the agent
+starts them in its project.
 
 ### Exit codes and errors
 
