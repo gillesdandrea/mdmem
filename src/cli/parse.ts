@@ -205,6 +205,11 @@ export const CONSOLIDATE_OPTIONS = {
   from: { type: "string" },
 } as const satisfies ParseArgsOptionsConfig;
 
+/** --json, on the commands that print their result as JSON (rule C3). */
+export const JSON_OPTION = {
+  json: { type: "boolean" },
+} as const satisfies ParseArgsOptionsConfig;
+
 const ONE: Positionals = { min: 1, max: 1 };
 const ANY: Positionals = { min: 0, max: Number.POSITIVE_INFINITY };
 
@@ -216,20 +221,20 @@ const ANY: Positionals = { min: 0, max: Number.POSITIVE_INFINITY };
  */
 export const COMMAND_LINES = {
   add: { options: ADD_OPTIONS, positionals: NONE },
-  list: { options: {}, positionals: NONE },
+  list: { options: JSON_OPTION, positionals: NONE },
   read: { options: {}, positionals: ONE },
   edit: { options: {}, positionals: ONE },
   delete: { options: {}, positionals: ONE },
   rm: { options: {}, positionals: ONE },
-  search: { options: {}, positionals: { min: 1, max: ANY.max } },
+  search: { options: JSON_OPTION, positionals: { min: 1, max: ANY.max } },
   reindex: { options: {}, positionals: NONE },
-  doctor: { options: {}, positionals: NONE },
-  check: { options: {}, positionals: NONE },
+  doctor: { options: JSON_OPTION, positionals: NONE },
+  check: { options: JSON_OPTION, positionals: NONE },
   consolidate: { options: CONSOLIDATE_OPTIONS, positionals: NONE },
   enable: { options: WIRING_OPTIONS, positionals: ANY },
   disable: { options: WIRING_OPTIONS, positionals: ANY },
-  status: { options: {}, positionals: NONE },
-  store: { options: {}, positionals: { min: 0, max: 1 } },
+  status: { options: JSON_OPTION, positionals: NONE },
+  store: { options: JSON_OPTION, positionals: { min: 0, max: 1 } },
   import: { options: {}, positionals: ONE },
   path: { options: {}, positionals: NONE },
   version: { options: {}, positionals: NONE },

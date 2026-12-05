@@ -422,6 +422,19 @@ export async function checkProject(ctx: AdapterContext): Promise<ProjectCheck> {
   );
 }
 
+/** A finding whose whole fix is one mdmem command ends with "Run `<command>`." */
+const FIX_RE = /Run `(?<command>mdmem [^`]+)`\.$/u;
+
+/** The one command that fixes `finding`, or undefined when its fix is not a single mdmem command. */
+function fixCommand(finding: string): string | undefined {
+  return FIX_RE.exec(finding)?.groups?.command;
+}
+
+/** The commands that fix the check's problems, each once, in the problems' order (rule C6). */
+export function checkNext({ problems }: Pick<Check, "problems">): string[] {
+  return [...new Set(problems.flatMap((problem) => fixCommand(problem) ?? []))];
+}
+
 /** A ProjectCheck as both surfaces print it: the store's line, then the check; without a store, no problems or notes but the wiring's. */
 export function formatProjectCheck(check: ProjectCheck): string {
   // Without a store there are no memories to count.
@@ -449,28 +462,39 @@ export interface ProjectStatus {
   agents: AgentStatus[];
   /** Status only, as warnings, about the project rather than one agent: memories in the home store a local store hides, status run in a submodule of a wired project. */
   warnings: string[];
+  /**
+   * The commands left to run (rule C6): enabling the agents when none is, the fix of
+   * each check problem that has one, the check when a problem has none, and folding
+   * in a home store a local store hides.
+   */
+  next: string[];
 }
 
 /**
  * A local store hides the project's home store (ADR 0005): a warning naming the home
  * store when it holds memories, and how to fold them into the local one.
  */
-async function hiddenHomeStoreWarnings(
+async function hiddenHomeStore(
   ctx: AdapterContext,
   store: MemoryStore | undefined
-): Promise<string[]> {
+): Promise<{ warnings: string[]; next: string[] }> {
+  const none = { warnings: [], next: [] };
   if (store === undefined || placementOf(store) !== "local") {
-    return [];
+    return none;
   }
   const homeStore = homeStoreOf(store.project, ctx.home);
   const count = await memoryCountAt(homeStore);
   if (count === 0) {
-    return [];
+    return none;
   }
   const memories = count === 1 ? "1 memory" : `${count} memories`;
-  return [
-    `the home store ${homeStore} holds ${memories} too, which no agent reads while the local store ${store.root} exists: fold them in with \`mdmem consolidate --from ${homeStore}\``,
-  ];
+  const consolidate = `mdmem consolidate --from ${homeStore}`;
+  return {
+    warnings: [
+      `the home store ${homeStore} holds ${memories} too, which no agent reads while the local store ${store.root} exists: fold them in with \`${consolidate}\``,
+    ],
+    next: [consolidate],
+  };
 }
 
 export async function projectStatus(
@@ -480,10 +504,13 @@ export async function projectStatus(
   const [agents, superproject, hidden] = await Promise.all([
     agentStatuses(ctx),
     superprojectStatuses(ctx),
-    hiddenHomeStoreWarnings(ctx, store),
+    hiddenHomeStore(ctx, store),
   ]);
   const wiring = wiringProblems(ctx, agents);
   const check = await withWiring(ctx, store, wiring, wiringNotes(agents));
+  const unfixed = check.problems.some(
+    (problem) => fixCommand(problem) === undefined
+  );
   return {
     ...(ctx.project === undefined
       ? {}
@@ -500,6 +527,12 @@ export async function projectStatus(
     wiringProblems: wiring,
     ignored: store === undefined ? undefined : storeIgnored(store),
     agents,
-    warnings: [...hidden, ...submoduleWarnings(superproject, agents)],
+    warnings: [...hidden.warnings, ...submoduleWarnings(superproject, agents)],
+    next: [
+      ...(agents.some(({ enabled }) => enabled) ? [] : ["mdmem enable --all"]),
+      ...checkNext(check),
+      ...(unfixed ? ["mdmem doctor"] : []),
+      ...hidden.next,
+    ],
   };
 }

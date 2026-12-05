@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.doctor/1",
+  "title": "mdmem doctor --json",
+  "description": "The check's verdict, also for mdmem check. It exits 1 when the outcome is problems, 0 when it is ok. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.doctor/1" },
+    "outcome": { "enum": ["ok", "problems"] },
+    "store": {
+      "type": "object",
+      "description": "The project's store; with exists false, the home store the first save creates.",
+      "properties": {
+        "placement": { "enum": ["home", "local"] },
+        "dir": { "type": "string" },
+        "exists": { "type": "boolean" }
+      },
+      "required": ["placement", "dir", "exists"],
+      "additionalProperties": false
+    },
+    "memories": {
+      "type": "integer",
+      "description": "The memory files in the store, those that do not parse included."
+    },
+    "problems": {
+      "type": "array",
+      "description": "Every problem with the store and the agents' wiring, each with its fix.",
+      "items": { "type": "string" }
+    },
+    "notes": {
+      "type": "array",
+      "description": "Findings that are not problems.",
+      "items": { "type": "string" }
+    },
+    "next": {
+      "type": "array",
+      "description": "The command that fixes each problem whose fix is one mdmem command.",
+      "items": { "type": "string" }
+    }
+  },
+  "required": [
+    "schema",
+    "outcome",
+    "store",
+    "memories",
+    "problems",
+    "notes",
+    "next"
+  ],
+  "additionalProperties": false
+}

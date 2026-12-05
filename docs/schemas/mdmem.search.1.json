@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.search/1",
+  "title": "mdmem search --json",
+  "description": "The memories that match the query, best match first. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.search/1" },
+    "query": { "type": "string" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": { "type": "string" },
+          "description": { "type": "string" }
+        },
+        "required": ["file", "description"],
+        "additionalProperties": false
+      }
+    },
+    "incomplete": {
+      "type": "boolean",
+      "description": "True when a memory did not parse and was left out."
+    },
+    "reason": {
+      "type": ["string", "null"],
+      "description": "Each memory left out and how to repair it; null when the search is complete."
+    },
+    "next": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["schema", "query", "items", "incomplete", "reason", "next"],
+  "additionalProperties": false
+}

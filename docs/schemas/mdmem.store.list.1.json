@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.store.list/1",
+  "title": "mdmem store list --json",
+  "description": "Every home store under ~/.mdmem, by key. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.store.list/1" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string" },
+          "dir": { "type": "string" },
+          "project": {
+            "type": ["string", "null"],
+            "description": "The project root its project file names; null without one."
+          },
+          "project_missing": {
+            "type": "boolean",
+            "description": "Whether that project root no longer exists."
+          },
+          "memories": { "type": "integer" }
+        },
+        "required": ["key", "dir", "project", "project_missing", "memories"],
+        "additionalProperties": false
+      }
+    },
+    "incomplete": { "type": "boolean" },
+    "reason": { "type": ["string", "null"] },
+    "next": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["schema", "items", "incomplete", "reason", "next"],
+  "additionalProperties": false
+}

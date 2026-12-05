@@ -4209,7 +4209,7 @@ describe("scopes and store creation", () => {
         memoryText("b", "From Claude.")
       );
       const hint =
-        "Claude Code is not enabled for mdmem, so it keeps saving to its own memory, and the store will fall behind it. Run `mdmem enable claude-code` to have it save to the store.\n";
+        "Claude Code is not enabled for mdmem, so it keeps saving to its own memory, and the store will fall behind it.\n→ mdmem enable claude-code\n";
 
       const first = runCliWith(root, ["import", "claude-code"], env);
       expect(first.err).toBe("");
@@ -4853,6 +4853,7 @@ describe("placements", () => {
           `Store: local, ${local}`,
           "Note: git does not ignore .mdmem/; ignoring or committing it is your choice.",
           "To move it to the home store: mdmem store home",
+          "→ git add .mdmem",
           "",
         ].join("\n")
       );
@@ -4988,6 +4989,7 @@ describe("placements", () => {
           `Created the local store at ${local}`,
           "Note: git does not ignore .mdmem/; ignoring or committing it is your choice.",
           "To move it to the home store: mdmem store home",
+          "→ git add .mdmem",
           "",
         ].join("\n")
       );

@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   how `--force` and `if_version` guard an overwrite, and what to leave to the
   user. The guide is compiled into mdmem and prints in any directory. The
   last line of `mdmem --help` points agents to it.
+- **`--json` on `status`, `doctor`, `list`, `search` and `store list`.** Each
+  prints one JSON object on one line, its schema id first (`mdmem.status/1`,
+  `mdmem.doctor/1`, `mdmem.list/1`, `mdmem.search/1`, `mdmem.store.list/1`).
+  Listings hold their entries in `items`. `doctor` and `status` give their
+  verdict as `outcome` and keep their exit codes. The JSON Schema of each is in
+  `docs/schemas/`.
+- **Next steps.** A result that leaves work to do ends its text with
+  `→ <command>` lines and lists them in `next` under `--json`: `list` without
+  an index, `doctor` and `status` findings that one mdmem command fixes,
+  `status` with no agent wired, `store local` with the store not ignored by
+  git, and `import claude-code` after a merge or with Claude Code not enabled.
 
 ### Changed
 
@@ -47,6 +58,12 @@ Scripts that read mdmem's exit status or its error text see these changes:
   instead.
 - **`-V` is the version flag in help.** `-v` still prints the version until
   1.0, but help no longer lists it.
+- **`mdmem list` writes nothing.** In a store with no index, it used to build
+  one; now it says the store has no index and ends with `→ mdmem reindex`.
+- **Some results gain a last line.** `mdmem status`, `doctor`, `store local`
+  and `import claude-code` may end with `→ <command>` lines. The sentence that
+  `import claude-code` printed when Claude Code is not enabled no longer names
+  the command; its last line does.
 
 `mdmem doctor` still exits 1 on a problem, and `mdmem hook` still always
 exits 0.

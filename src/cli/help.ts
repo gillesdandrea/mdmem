@@ -86,6 +86,19 @@ const AGENTS: Section = {
   lines: [adapterIds().join(", ")],
 };
 
+/** The --json option of a command whose result has the schema id `schema`, and what the object holds. */
+function jsonOption(schema: string, holds: string): Section {
+  return {
+    heading: "Options:",
+    rows: [
+      [
+        "--json",
+        `Print the result as one JSON object on one line, schema ${schema}: ${holds}`,
+      ],
+    ],
+  };
+}
+
 const NO_STORE = "there is no store yet";
 const NO_NAME_GIVEN = "no name is given";
 const INDEX_OR_NESTED = "the name is the index's, or a path inside a directory";
@@ -143,17 +156,29 @@ const PAGES: Record<string, CommandPage> = {
     exits: WIRING_EXITS,
   },
   status: {
-    usage: "mdmem status",
+    usage: "mdmem status [--json]",
     about:
-      "Show the store and its placement, or the home store the first memory write creates, the check in one line, whether git ignores a local store, and each agent's wiring in each scope, entry by entry. Warnings follow for memories in a home store a local store hides, for what mdmem cannot check, and for wiring an agent started here would not get. It exits 0 when some agent is wired here in either scope, even in part, and 3 when none is. A store alone does not count: no agent reads it.",
+      "Show the store and its placement, or the home store the first memory write creates, the check in one line, whether git ignores a local store, and each agent's wiring in each scope, entry by entry. Warnings follow for memories in a home store a local store hides, for what mdmem cannot check, and for wiring an agent started here would not get. It exits 0 when some agent is wired here in either scope, even in part, and 3 when none is. A store alone does not count: no agent reads it. A last line, → <command>, names each command left to run.",
+    sections: [
+      jsonOption(
+        "mdmem.status/1",
+        "its outcome ok or not-set-up, and the commands left to run in next"
+      ),
+    ],
     example: "mdmem status",
     refuses: ["never: it shows what it finds"],
     exits: ["not-set-up", "failed"],
   },
   doctor: {
-    usage: "mdmem doctor",
+    usage: "mdmem doctor [--json]",
     about:
-      "Run a check, also as mdmem check: name the store and its placement, then report every problem with the store's memories and index, and with the agents' wiring in both scopes. With no store, it checks the wiring alone. A link to a memory not written yet is a note, not a problem, as is an agent wired in both scopes.",
+      "Run a check, also as mdmem check: name the store and its placement, then report every problem with the store's memories and index, and with the agents' wiring in both scopes. With no store, it checks the wiring alone. A link to a memory not written yet is a note, not a problem, as is an agent wired in both scopes. When one mdmem command fixes a problem, a last line names it: → <command>.",
+    sections: [
+      jsonOption(
+        "mdmem.doctor/1",
+        "its outcome ok or problems, and the fixing commands in next"
+      ),
+    ],
     example: "mdmem doctor",
     refuses: [
       "never: it exits 1 when the check finds a problem, and 0 when notes are its only findings",
@@ -283,17 +308,29 @@ const PAGES: Record<string, CommandPage> = {
     exits: ["not-found", "conflict", "failed"],
   },
   list: {
-    usage: "mdmem list",
+    usage: "mdmem list [--json]",
     about:
-      "Print the index: one pointer per memory, as agents read it at the start of every session. A missing index is created first.",
+      "Print the index: one pointer per memory, as agents read it at the start of every session. It writes nothing: when the store has no index, it says so and ends with → mdmem reindex, the command that builds one.",
+    sections: [
+      jsonOption(
+        "mdmem.list/1",
+        "the index's pointers in items; without an index, incomplete and mdmem reindex in next"
+      ),
+    ],
     example: "mdmem list",
     refuses: [NO_STORE],
     exits: ["failed"],
   },
   search: {
-    usage: "mdmem search [--] <word>...",
+    usage: "mdmem search [--json] [--] <word>...",
     about:
-      "Print the memories that match the query, best match first, each with its description. Each word is stemmed and matched on its own in a memory's name, description, headings or body. Quote text to require an exact phrase. Common function words are ignored. The arguments are the words of the query, quoted or not. A memory that does not parse is left out and named in a warning. Put -- before a query that is -h or --help.",
+      "Print the memories that match the query, best match first, each with its description. Each word is stemmed and matched on its own in a memory's name, description, headings or body. Quote text to require an exact phrase. Common function words are ignored. The arguments are the words of the query, quoted or not. A memory that does not parse is left out and named in a warning. Put -- before a query that is -h, --help or --json.",
+    sections: [
+      jsonOption(
+        "mdmem.search/1",
+        "the matches in items; a memory left out makes it incomplete, with the warning as its reason"
+      ),
+    ],
     example: "mdmem search bun tests",
     refuses: ["no query is given", NO_STORE],
     exits: ["failed"],
@@ -353,9 +390,9 @@ const PAGES: Record<string, CommandPage> = {
     exits: ["failed"],
   },
   store: {
-    usage: "mdmem store [local | home | list]",
+    usage: "mdmem store [local | home | list [--json]]",
     about:
-      "Show or change where the project's store lives. With no argument, print its placement and path, or the home store the first save creates. The home store, ~/.mdmem/<key>, is the default; the local store, .mdmem/ at the project's root, is for a team that commits it. Agents use the local store whenever it exists.",
+      "Show or change where the project's store lives. With no argument, print its placement and path, or the home store the first save creates. The home store, ~/.mdmem/<key>, is the default; the local store, .mdmem/ at the project's root, is for a team that commits it. Agents use the local store whenever it exists. When git does not ignore the local store, store local ends with → git add .mdmem.",
     sections: [
       {
         heading: "Arguments:",
@@ -371,10 +408,15 @@ const PAGES: Record<string, CommandPage> = {
           ],
         ],
       },
+      jsonOption(
+        "mdmem.store.list/1",
+        "the home stores in items. Only list takes it"
+      ),
     ],
     example: "mdmem store local",
     refuses: [
       "the argument is not local, home or list",
+      "--json with no argument, or one other than list",
       "the destination already holds memories: the refusal names the other store and how to fold it in",
       "store local in the home directory, where ~/.mdmem holds the home stores",
       "store local in a repository whose git directory is not named .git (a bare x.git, a worktree of one, --separate-git-dir), where .mdmem would sit inside that git directory",
