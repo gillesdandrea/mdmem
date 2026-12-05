@@ -423,7 +423,7 @@ function unknownEnv(client: string | undefined): string[] {
  * the rest is in the guide `mdmem --skill mcp`.
  */
 const INSTRUCTIONS =
-  "mdmem keeps this project's memory: Markdown memories, one fact per file, indexed in MEMORY.md and shared by every agent on the project. Use these tools to recall and save memories: they reach the store even when it lies outside your sandbox. Use the mdmem command line for what the tools do not do, such as setup, moving the store, importing and consolidation, and to filter results through the shell. `mdmem --skill` prints the guide: when to save, what to save, and the command for each tool. `mdmem --skill mcp` prints the tools' rules: whole-document writes, if_version, conflicts and refusals.";
+  "mdmem keeps this project's memory: Markdown memories, one fact per file, indexed in MEMORY.md and shared by every agent on the project. Use these tools to recall and save memories: they reach the store even when it lies outside your sandbox. If your harness loads tools on demand, load every memory_* tool in one request. Use the mdmem command line for what the tools do not do, such as setup, moving the store, importing and consolidation, and to filter results through the shell. `mdmem --skill` prints the guide: when to save, what to save, and the command for each tool. `mdmem --skill mcp` prints the tools' rules: whole-document writes, if_version, conflicts and refusals.";
 
 export async function startMcpServer(): Promise<void> {
   const server = new McpServer(

@@ -72,7 +72,8 @@ On the command line, the body comes from `--body` or from stdin:
 `mdmem add --type feedback --name short-summaries --description "End a task with a few lines, not a recap of the diff" --body "State what changed and what is left."`
 
 Over MCP, pass `description`, `type` and `body` to `memory_write` at the path
-`<name>.md`; mdmem writes the frontmatter.
+`<name>.md`; mdmem writes the frontmatter. `mdmem --skill memories` gives the
+rest: each type's details, links, and how the store ranks against another memory.
 
 ## Recall
 
@@ -83,7 +84,6 @@ Over MCP, pass `description`, `type` and `body` to `memory_write` at the path
   know.
 - When an answer comes from a memory, name its path in the store, so the user
   can open or correct it. `mdmem path` prints the store's directory.
-
 A memory is background, written by some agent at some past time. Before acting
 on one, check that the file, function or flag it names still exists. When it
 conflicts with what you observe, trust the observation, then update or delete

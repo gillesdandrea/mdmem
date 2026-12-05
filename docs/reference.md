@@ -613,7 +613,7 @@ the same for all three agents. The block has two sections, each left out when
 it has nothing to say:
 
 ```
-Memory changes since your last prompt:
+Memory changes since your last prompt, open one with memory_read before relying on it:
 - [codex-hook-review](codex-hook-review.md) — Codex reviews a project hook once per path (new)
 - old-note.md (deleted)
 Memories that may bear on this prompt, open with memory_read:
@@ -669,36 +669,49 @@ overwrites a memory with no editor.
 
 ## The memory protocol
 
-The memory protocol is what the `protocol` hook injects. It adapts Claude
-Code's own memory instructions to the shared store. It covers:
+The memory protocol is the short note the `protocol` hook injects at session
+start. It holds what every session needs:
 
-- the memory format and types, and what to save and what not to;
-- checking a recalled memory before acting on it, and checking any claim it
-  makes about an external tool, library or service before acting on it or
-  repeating it;
-- naming the memory an answer comes from;
-- saving through the MCP tools, and writing files directly only when an agent
-  lacks them;
-- loading every mdmem tool in one request, where the agent loads tools on
-  demand;
-- the store as the primary place for project knowledge and what the user wants,
-  saved unasked, while a memory the agent's harness keeps of its own holds what
-  is about the agent and its sessions, under that harness's rules for when to
-  update it;
-- precedence: the user's current instructions and verified facts over any
-  memory, and the store over older notes in the harness's memory on anything
-  about the project;
-- a changed-on-disk notice for a file in the store right after a
-  `memory_write`: it is that write.
+- the store's path, and that the block opening with `Store:` holds the index;
+- when to read a memory and when to search;
+- checking a recalled memory before acting on it, and trusting what the agent
+  observes over a memory that conflicts with it;
+- when to save: in the reply where the agent learns the fact, without waiting
+  to be asked, after searching for a memory to update instead;
+- what stays out: what the repository records, task state and secrets;
+- saving with `memory_write`, or with the command line when the agent lacks the
+  tools.
 
-It also names the store's path, for writing memory files without the tools, and
-says that a sandboxed agent may not reach a home store without them, in which
-case the agent tells the user.
+Its last line tells the agent to run `mdmem --skill` before its first save in a
+session. The rest of how to save lives in the guides that command prints:
 
-The text lives in `templates/memory-protocol.md` and is easy to edit. A test
-keeps it at 6,000 characters at most, about three times Claude Code's own
-memory block, since every wired agent reads it at every session start, `/clear`
-and compaction.
+- `mdmem --skill`: a memory's four parts, the command line, and naming the
+  memory an answer comes from.
+- `mdmem --skill memories`: each type's details, links, what to do when asked
+  to save something the store leaves out, checking a memory's claims about an
+  external tool, and how the store ranks against another memory. The store
+  holds the project and what the user wants. Another memory the agent uses, its
+  harness's own or a tool's such as Hindsight, holds what is about the agent
+  and its sessions. The user's current instructions and verified facts come
+  before any memory, and on anything about the project the store comes before
+  older notes in that other memory.
+- `mdmem --skill mcp`: `if_version`, conflicts, refusals, and the
+  changed-on-disk notice a harness may give right after a `memory_write`.
+
+The MCP server's instructions tell an agent that loads tools on demand to load
+every `memory_*` tool in one request. The per-prompt block's heading for
+changed memories tells it to open one before relying on it.
+
+The text lives in `templates/memory-protocol.md`. A test keeps it to ten lines
+at most, ending with the line that points to `mdmem --skill`. This is rule G4
+of the brick CLI convention. Every wired agent reads the protocol at every
+session start, `/clear` and compaction.
+
+The protocol is about 1,350 characters (about 340 tokens), depending on the
+length of the store's path, and the same for Claude Code, Codex and Bob. It
+fits under Codex's default cap of about 2,500 tokens per hook context. The
+`index` part can reach about 9,700 characters (about 2,430 tokens), so mdmem's
+Codex entries keep `additionalContextLimit` at 0.
 
 ## What status and the check report
 
@@ -956,6 +969,15 @@ Bob's user files, `~/.bob/settings/settings.json` and
 - In the MCP config, the mdmem server:
   `"mcpServers": {"mdmem": {"command": "mdmem", "args": ["mcp"]}}`.
 
+**Bob's limits on a hook.** IBM Bob 2.0.7 to 2.0.9 run a command hook with a
+1 MiB stdout buffer and a 10-second timeout. Past either, Bob logs "hook
+failed" and injects nothing. It also discards the output of a hook that exits
+with any other status than 0, including 2 on `SessionStart`, which cannot block.
+mdmem's hook exits 0 and keeps each part under 10,000 characters. On a store of
+200 memories each part ran in about 0.3 seconds (measured on 2026-12-06). A
+store slow enough to pass the timeout, such as one on a slow network file
+system, would lose that part's context for the session.
+
 `mdmem disable bob` (with `--project` for the workspace files) removes exactly
 these entries, along with an object or array they leave empty, and deletes a
 file that held nothing else. `mdmem status` lists each entry as present or
@@ -1063,8 +1085,8 @@ nothing from it, and the check reports nothing about it.
 
 Codex writes that memory itself after each session, as summaries of its
 sessions and tasks. It does not compete with the store, and turning it off
-would cost Codex its continuity. The memory protocol tells Codex to keep there
-what is about itself and its sessions, and to save to the store everything
+would cost Codex its continuity. `mdmem --skill memories` tells Codex to keep
+there what is about itself and its sessions, and to save to the store everything
 about the project, how to work in it and what the user wants. When Codex's
 memory and the store disagree, the user's current instructions and verified
 facts come first, then the store over older notes in Codex's memory on anything

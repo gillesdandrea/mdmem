@@ -580,6 +580,11 @@ describe("--skill list --json", () => {
           command: "mdmem --skill mcp",
           description: expect.stringMatching(/^The rules of mdmem's memory_/u),
         },
+        {
+          topic: "memories",
+          command: "mdmem --skill memories",
+          description: expect.stringMatching(/^How to write a memory/u),
+        },
       ],
       next: [],
     });

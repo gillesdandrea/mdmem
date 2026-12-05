@@ -6,8 +6,8 @@ durable, well-organized memories so that future sessions can orient quickly.
 
 Memory store: `{{store}}`{{second_store}}
 
-The memory protocol injected at the start of your session is the source of truth for
-the memory format, the memory types, and what to save.
+Run `mdmem --skill` and `mdmem --skill memories` before you start: they are the source
+of truth for the memory format, the memory types, and what to save.
 
 ## Scope
 

@@ -222,6 +222,9 @@ describe("mcp server", () => {
       ].map((match) => match.groups?.line ?? "");
       expect(commands).toContain("--skill");
       expect(commands).toContain("--skill mcp");
+      expect(instructions).toContain(
+        "If your harness loads tools on demand, load every memory_* tool in one request."
+      );
       for (const line of commands) {
         expect(() => parseCommandLine(line.split(" ")), line).not.toThrow();
       }

@@ -62,6 +62,9 @@ the write that creates the store, it opens with the store's path and what was
 imported into it. A warning in a result is about the store, not the write: the
 write landed.
 
+After your own `memory_write`, your harness may report that a file in the store
+changed on disk: that is the write you just made, and needs no re-read.
+
 mdmem keeps `MEMORY.md` from the memories, so the tools refuse to write or
 delete it.
 

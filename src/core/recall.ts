@@ -31,7 +31,9 @@ const HITS_MAX = 5;
 /** A hit under this share of the top hit's score is left out. */
 const TOP_SHARE = 0.6;
 
-export const DELTA_HEADER = "Memory changes since your last prompt:";
+/** It carries the instruction to open a changed memory, which the memory protocol leaves out (mdmem-02l.66). */
+export const DELTA_HEADER =
+  "Memory changes since your last prompt, open one with memory_read before relying on it:";
 export const HITS_HEADER =
   "Memories that may bear on this prompt, open with memory_read:";
 
