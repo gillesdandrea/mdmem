@@ -200,6 +200,15 @@ export const WIRING_OPTIONS = {
   project: { type: "boolean" },
 } as const satisfies ParseArgsOptionsConfig;
 
+export const SETUP_OPTIONS = {
+  check: { type: "boolean" },
+  remove: { type: "boolean" },
+  "dry-run": { type: "boolean" },
+  project: { type: "boolean" },
+  snippet: { type: "boolean" },
+  mcp: { type: "boolean" },
+} as const satisfies ParseArgsOptionsConfig;
+
 export const CONSOLIDATE_OPTIONS = {
   agent: { type: "string" },
   from: { type: "string" },
@@ -231,6 +240,7 @@ export const COMMAND_LINES = {
   doctor: { options: JSON_OPTION, positionals: NONE },
   check: { options: JSON_OPTION, positionals: NONE },
   consolidate: { options: CONSOLIDATE_OPTIONS, positionals: NONE },
+  setup: { options: SETUP_OPTIONS, positionals: ANY },
   enable: { options: WIRING_OPTIONS, positionals: ANY },
   disable: { options: WIRING_OPTIONS, positionals: ANY },
   status: { options: JSON_OPTION, positionals: NONE },

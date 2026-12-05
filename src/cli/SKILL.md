@@ -94,7 +94,11 @@ the memory.
 
 Run these when the user asks for them:
 
-- `mdmem enable` and `mdmem disable` wire agents to mdmem, or unwire them.
+- `mdmem setup` installs mdmem in agents: the hooks, the MCP server and a stub
+  of this skill. `mdmem setup --check` reports what is missing; `--remove`
+  takes it out. `mdmem enable` and `mdmem disable` wire or unwire the hooks
+  and the server alone. When your session has no index and no `memory_*`
+  tools, tell the user that `mdmem setup` installs them.
 - `mdmem store local` and `mdmem store home` move the store into the repository
   or out of it.
 - `mdmem import claude-code` copies Claude Code's own memories into the store.
@@ -113,6 +117,7 @@ line. Run the fix. The exit status says why a command stopped; 0 is done:
 | 1 | `refused` | refused: it would damage the store or lose someone's work |
 | 1 | `conflict` | the memory changed while the command ran, so it was left as is |
 | 1 | `problems` | the check found a problem |
+| 1 | `outdated` | setup --check: a part setup installs is missing or out of date |
 | 2 | `usage` | the command line is wrong, so nothing was done |
 | 3 | `not-found` | the memory or the store named does not exist |
 | 3 | `not-set-up` | mdmem is not set up here: no agent is wired in any scope |

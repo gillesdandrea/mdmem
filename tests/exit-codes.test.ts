@@ -266,6 +266,7 @@ describe("help lists each command's exit codes from one enumeration", () => {
   test("every row of every page, and of the reference's table, is the enumeration's code and meaning for its slug", async () => {
     const slugs = new Set<string>();
     for (const command of [
+      "setup",
       "enable",
       "disable",
       "status",

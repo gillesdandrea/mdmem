@@ -529,7 +529,7 @@ export async function projectStatus(
     agents,
     warnings: [...hidden.warnings, ...submoduleWarnings(superproject, agents)],
     next: [
-      ...(agents.some(({ enabled }) => enabled) ? [] : ["mdmem enable --all"]),
+      ...(agents.some(({ enabled }) => enabled) ? [] : ["mdmem setup"]),
       ...checkNext(check),
       ...(unfixed ? ["mdmem doctor"] : []),
       ...hidden.next,

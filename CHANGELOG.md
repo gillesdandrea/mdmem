@@ -26,6 +26,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an index, `doctor` and `status` findings that one mdmem command fixes,
   `status` with no agent wired, `store local` with the store not ignored by
   git, and `import claude-code` after a merge or with Claude Code not enabled.
+- **`mdmem setup [<agent>…]`** sets up agents in one command: the hooks and
+  the MCP server that `mdmem enable` adds, and a skill stub that tells the
+  agent to run `mdmem --skill`. With no agent named, it sets up the agents
+  found on this machine. It prints each agent's hooks and skill as `created`,
+  `updated`, `unchanged` or `foreign`. `--check` reports what is missing and
+  exits 1 until everything is current, `--remove` takes it out, `--dry-run`
+  shows what would change, `--project` uses the repository's files, and
+  `--snippet` prints a line for a repository's `AGENTS.md`. The MCP server is
+  always installed; `--mcp` is accepted and changes nothing. `mdmem enable` and
+  `mdmem disable` still work.
+- **`claude` names Claude Code** in `mdmem setup`, `mdmem enable` and
+  `mdmem disable`, beside `claude-code`.
 
 ### Changed
 

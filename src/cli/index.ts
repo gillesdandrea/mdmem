@@ -14,6 +14,7 @@ import type {
 } from "../adapters/adapter.ts";
 import {
   adapterIds,
+  adapterNamed,
   findAdapters,
   getAdapter,
   unknownAgent,
@@ -33,6 +34,13 @@ import {
   projectStatus,
 } from "../adapters/report.ts";
 import type { StoreCreation } from "../adapters/report.ts";
+import {
+  displayPath,
+  planAgentSetup,
+  SETUP_NAMES,
+  SNIPPET,
+} from "../adapters/setup.ts";
+import type { AgentReport, AgentSetup, SetupMode } from "../adapters/setup.ts";
 import {
   checkSummary,
   INDEX_FILE,
@@ -93,6 +101,7 @@ import {
   HELP_FLAGS,
   JSON_OPTION,
   parseCommand,
+  SETUP_OPTIONS,
   usage,
   WIRING_OPTIONS,
 } from "./parse.ts";
@@ -494,6 +503,25 @@ async function cmdSearch(args: string[]): Promise<void> {
   }
 }
 
+/**
+ * The agents `names` name, by id or alias, every name checked before any agent is
+ * planned. An agent named twice is wired once: every plan reads the files as they
+ * are now.
+ */
+function namedAdapters(
+  names: readonly string[],
+  known: readonly string[] = adapterIds()
+): Adapter[] {
+  const adapters = names.map((name) => {
+    const adapter = adapterNamed(name);
+    if (adapter === undefined) {
+      throw unknownAgent(name, known);
+    }
+    return adapter;
+  });
+  return [...new Set(adapters)];
+}
+
 /** The agents to wire, and a line to print about the ones `--all` skipped. */
 interface Targets {
   adapters: Adapter[];
@@ -517,15 +545,7 @@ function resolveTargets(
         `Name agents (${adapterIds().join(", ")}), or pass --all.`
       );
     }
-    // A name given twice is wired once: every plan reads the files as they are now.
-    const adapters = [...new Set(positionals)].map((id) => {
-      const adapter = getAdapter(id);
-      if (adapter === undefined) {
-        throw unknownAgent(id);
-      }
-      return adapter;
-    });
-    return { adapters };
+    return { adapters: namedAdapters(positionals) };
   }
   if (positionals.length > 0) {
     throw usage(
@@ -623,6 +643,157 @@ async function cmdWiring(
         : "a new session in each agent";
     printBlock(
       wrap(`Next: start ${where}. \`mdmem status\` shows the wiring.`)
+    );
+  }
+}
+
+/** The skill's description, from its frontmatter: the stub carries the same one. */
+function skillDescription(): string {
+  const match = /^description: (?<text>.+)$/mu.exec(SKILL);
+  return match?.groups?.text ?? "";
+}
+
+/** Refuse a setup command line whose flags ask for two things at once. */
+function refuseSetupCombination(
+  values: Partial<Record<keyof typeof SETUP_OPTIONS, boolean>>,
+  positionals: readonly string[]
+): void {
+  const modes = (["check", "remove", "snippet"] as const).filter(
+    (flag) => values[flag]
+  );
+  if (modes.length > 1) {
+    throw usage(
+      `--${modes[0]} and --${modes[1]} cannot be given together`,
+      "Pass one of --check, --remove and --snippet."
+    );
+  }
+  if (values["dry-run"] && (values.check || values.snippet)) {
+    throw usage(
+      `--dry-run with --${values.check ? "check" : "snippet"}: that flag changes nothing already`,
+      "Leave out --dry-run."
+    );
+  }
+  if (values.snippet && (positionals.length > 0 || values.project)) {
+    throw usage(
+      "--snippet takes no agent and no --project: the line is the same for every agent",
+      "Run `mdmem setup --snippet`."
+    );
+  }
+}
+
+/** One agent's lines in setup's report: its name, then each part's word and files. */
+function setupLines(report: AgentReport): string[] {
+  const home = homedir();
+  return report.parts.map(({ part, word, files }, i) => {
+    const name = i === 0 ? report.name : "";
+    const shown = files.map((file) => displayPath(file, home)).join(", ");
+    return `${name.padEnd(6)}  ${part} ${word.padEnd(9)}  ${shown}`;
+  });
+}
+
+/** What setup's flags ask for: a report only, a removal, or else an install. */
+function setupMode(values: { check?: boolean; remove?: boolean }): SetupMode {
+  if (values.check) {
+    return "check";
+  }
+  return values.remove ? "remove" : "install";
+}
+
+/** The agents named, or with none named, those found on this machine. */
+function setupAdapters(positionals: readonly string[]): Adapter[] {
+  return positionals.length > 0
+    ? namedAdapters(positionals, Object.values(SETUP_NAMES))
+    : findAdapters({ env: process.env, home: homedir() }).found;
+}
+
+/** Print each agent's report and, unless only reporting, write it; returns whether anything was written. */
+async function writeSetup(
+  plans: readonly AgentSetup[],
+  mode: SetupMode,
+  dryRun: boolean
+): Promise<boolean> {
+  let changed = false;
+  for (const { report, write } of plans) {
+    print(setupLines(report).join("\n"));
+    const foreign = report.parts.find(({ word }) => word === "foreign");
+    if (foreign !== undefined && mode !== "check") {
+      warn(
+        `${displayPath(foreign.files[0] ?? "", homedir())} is a skill mdmem setup did not install, so it was left as it is`,
+        "Remove or rename its directory, then run the command again."
+      );
+    }
+    if (dryRun || mode === "check") {
+      continue;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- writes stay in argument order
+    const result = await write();
+    changed ||= report.parts.some(({ changes }) => changes);
+    // What enable notes on the wiring it adds (Codex's review of its hooks, …), under the agent.
+    const notes = mode === "install" ? (result?.notes ?? []) : [];
+    for (const note of notes) {
+      print(wrap(note, "        ").join("\n"));
+    }
+    for (const warning of result?.warnings ?? []) {
+      warn(warning);
+    }
+  }
+  return changed;
+}
+
+async function cmdSetup(args: string[]): Promise<void> {
+  const { values, positionals } = parseCommand("setup", args, SETUP_OPTIONS, {
+    min: 0,
+    max: Number.POSITIVE_INFINITY,
+  });
+  refuseSetupCombination(values, positionals);
+  if (values.snippet) {
+    print(SNIPPET);
+    return;
+  }
+  // --mcp is accepted as in other bricks and changes nothing: mdmem's agents save through its MCP server (ADR 0003), so setup always installs it.
+  const mode = setupMode(values);
+  const scope: Scope = values.project ? "project" : "global";
+  const adapters = setupAdapters(positionals);
+  if (adapters.length === 0) {
+    print("No supported agent found on this machine.");
+    print(
+      wrap(
+        "mdmem looks for each agent's command on PATH and for its config directory. To set one up anyway, name it: mdmem setup claude",
+        "  "
+      ).join("\n")
+    );
+    if (mode === "check") {
+      process.exitCode = exitCode("outdated");
+    }
+    return;
+  }
+  const cwd = process.cwd();
+  const ctx =
+    mode === "remove" ? disableContext(cwd, scope) : enableContext(cwd, scope);
+  const description = skillDescription();
+  // Plan every agent before writing any, so a refusal leaves every file as it was.
+  const plans = await Promise.all(
+    adapters.map((adapter) =>
+      planAgentSetup(adapter, ctx, scope, mode, description)
+    )
+  );
+  const dryRun = values["dry-run"] === true;
+  if (dryRun) {
+    print("Dry run: what setup would do. Nothing is written.");
+  }
+  const changed = await writeSetup(plans, mode, dryRun);
+  const current = plans.every(({ report }) =>
+    report.parts.every(({ done }) => done)
+  );
+  if (mode === "check" && !current) {
+    process.exitCode = exitCode("outdated");
+  }
+  if (changed && mode === "install") {
+    print();
+    print(
+      wrap(
+        "Next: start a new session in each agent. `mdmem setup --check` reports what is installed."
+      ).join("\n")
     );
   }
 }
@@ -1084,6 +1255,7 @@ const COMMANDS: Record<CommandName, (args: string[]) => Promise<void> | void> =
     doctor: (args) => cmdDoctor(args),
     check: (args) => cmdDoctor(args),
     consolidate: (args) => cmdConsolidate(args),
+    setup: (args) => cmdSetup(args),
     enable: (args) => cmdWiring(args, "enable"),
     disable: (args) => cmdWiring(args, "disable"),
     status: (args) => cmdStatus(args),

@@ -22,6 +22,10 @@ export const EXIT_CODES = {
     meaning: "the memory changed while the command ran, so it was left as is",
   },
   problems: { code: 1, meaning: "the check found a problem" },
+  outdated: {
+    code: 1,
+    meaning: "setup --check: a part setup installs is missing or out of date",
+  },
   usage: { code: 2, meaning: "the command line is wrong, so nothing was done" },
   "not-found": {
     code: 3,
