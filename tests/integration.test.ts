@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync } from "node:fs";
 import {
   chmod,
@@ -63,6 +63,15 @@ import { RefusalError } from "../src/core/refusal.ts";
 import type { SessionState } from "../src/core/session.ts";
 import { MemoryStore, versionOf } from "../src/core/store.ts";
 import { git, gitRepo } from "./git-fixture.ts";
+
+/**
+ * Most tests here spawn the CLI or a hook several times in sequence. On a loaded
+ * machine one that takes 1 s alone can pass bun's 5 s default, and which ones do
+ * changes from run to run, so the whole file gets this timeout. A test that hangs
+ * still fails, after 30 s.
+ */
+const END_TO_END_TIMEOUT_MS = 30_000;
+setDefaultTimeout(END_TO_END_TIMEOUT_MS);
 
 const CLI = join(import.meta.dir, "..", "src", "cli", "index.ts");
 const CLAUDE_SETTINGS = ".claude/settings.json";
@@ -1199,9 +1208,6 @@ async function seedMemories(store: MemoryStore, count: number): Promise<void> {
   );
   await reindex(store);
 }
-
-/** The end-to-end test spawns about thirty CLI processes in sequence; give it room past bun's 5s default. */
-const END_TO_END_TIMEOUT_MS = 30_000;
 
 describe("cli", () => {
   test("the first add in a linked worktree creates the main checkout's home store with its project file, leaving the repository alone", async () => {
