@@ -121,6 +121,19 @@ On `conflict`, read the memory again, merge your change into it, and save
 again. `mdmem status` exits 3 with `not-set-up` where no agent is wired: the
 command line still works there.
 
+## JSON results and next steps
+
+`mdmem status --json`, `mdmem doctor --json`, `mdmem list --json`,
+`mdmem search <word> --json` and `mdmem store list --json` print one JSON object
+on one line, its `schema` first, such as `mdmem.status/1`. A listing holds its
+entries in `items`, with `incomplete` and its `reason`. Every field is present,
+`null` when it has no value. A negative verdict is still a result: its `outcome`,
+`problems` or `not-set-up`, is the slug of the exit code.
+
+A result that leaves work to do ends its text with `→ <command>` lines and lists
+the same commands in its JSON `next`. Run them in order, and leave to the user
+those that belong to the user.
+
 ## Syntax
 
 The installed mdmem is the authority on syntax: `mdmem --help` lists the

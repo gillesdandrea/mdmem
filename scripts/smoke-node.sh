@@ -48,6 +48,10 @@ expect_contains "read" "$(mdmem read from-stdin)" "Piped body."
 set +e; status=$(mdmem status); status_code=$?; set -e
 expect_contains "status" "$status" "Store: home"
 [ "$status_code" -eq 3 ] || fail "status: expected exit 3, got $status_code"
+expect_contains "status next" "$status" "→ mdmem enable --all"
+set +e; status_json=$(mdmem status --json); set -e
+expect_contains "status --json" "$(printf '%s' "$status_json" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).outcome")" "not-set-up"
+expect_contains "list --json" "$(mdmem list --json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).items.length")" "2"
 mdmem doctor >/dev/null
 payload='{"session_id":"smoke","hook_event_name":"SessionStart","source":"startup","cwd":"'"$PWD"'"}'
 expect_contains "hook index" "$(printf '%s\n' "$payload" | mdmem hook claude-code index)" "from-stdin.md"

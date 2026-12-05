@@ -91,6 +91,7 @@ import {
   CONSOLIDATE_OPTIONS,
   didYouMean,
   HELP_FLAGS,
+  JSON_OPTION,
   parseCommand,
   usage,
   WIRING_OPTIONS,
@@ -114,9 +115,6 @@ function print(msg = ""): void {
 function printJson(schema: string, result: Record<string, unknown>): void {
   print(JSON.stringify({ schema, ...result }));
 }
-
-/** The --json option, for the commands that print a result as JSON. */
-const JSON_OPTION = { json: { type: "boolean" } } as const;
 
 /** The width sentences are wrapped to, whatever the terminal's. */
 const WRAP_WIDTH = 80;

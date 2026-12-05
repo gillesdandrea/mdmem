@@ -228,6 +228,34 @@ describe("shape files (C4, C7)", () => {
   });
 });
 
+describe("help documents --json where it is accepted (E5)", () => {
+  test("the pages of status, doctor, list, search and store list --json and its schema id", () => {
+    for (const [command, schema] of [
+      ["status", "mdmem.status/1"],
+      ["doctor", "mdmem.doctor/1"],
+      ["list", "mdmem.list/1"],
+      ["search", "mdmem.search/1"],
+      ["store", "mdmem.store.list/1"],
+    ]) {
+      const page = run(command ?? "", "--help").out;
+      expect([command, page]).toEqual([
+        command,
+        expect.stringMatching(/\nOptions:\n {2}--json +\S/u),
+      ]);
+      expect([command, page]).toEqual([
+        command,
+        expect.stringContaining(schema ?? ""),
+      ]);
+    }
+  });
+
+  test("list's page says it writes nothing", () => {
+    const page = run("list", "--help").out;
+    expect(page).not.toContain("created first");
+    expect(page).toContain("mdmem reindex");
+  });
+});
+
 describe("list writes nothing (F1)", () => {
   test("without an index it says there is none, ends with → mdmem reindex, and leaves the store as it was", async () => {
     const store = await storeWithoutIndex();

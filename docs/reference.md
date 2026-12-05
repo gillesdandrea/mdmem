@@ -205,18 +205,18 @@ mdmem add --type feedback --name uses-bun \
 | Command | Purpose |
 |---|---|
 | `mdmem add --type <t> --name <n> --description <d> [--body <text>] [--force]` | Save a memory. The body may also be piped on stdin. With no store yet, `add` creates one first: the home store, unless a local store exists. It refuses an existing name unless `--force`, and refuses a `--force` overwrite if the memory changes while it is saved. |
-| `mdmem list` | Print the memory index, `MEMORY.md`. |
+| `mdmem list [--json]` | Print the memory index, `MEMORY.md`. It writes nothing: without an index, it says so and ends with `→ mdmem reindex`. |
 | `mdmem read <name>` | Print one memory by its name (or `<name>.md`), or the index (`MEMORY.md`). |
 | `mdmem edit <name>` | Edit a copy of a memory in `$VISUAL` or `$EDITOR`, then save it back and reindex (see [mdmem edit](#mdmem-edit)). |
 | `mdmem delete` (alias `rm`) `<name>` | Remove a memory by its name (or `<name>.md`). |
-| `mdmem search <word>...` | Find the memories whose name, description, headings or body hold the words of the query, best match first. The arguments are the words, quoted or not. Each word is stemmed and matched on its own; quote text to require it as an exact phrase; common function words are ignored. |
+| `mdmem search [--json] <word>...` | Find the memories whose name, description, headings or body hold the words of the query, best match first. The arguments are the words, quoted or not. Each word is stemmed and matched on its own; quote text to require it as an exact phrase; common function words are ignored. |
 | `mdmem reindex` | Bring `MEMORY.md` up to date with the memories, keeping its other lines. |
 | `mdmem consolidate [--agent <agent>] [--from <dir>]` | Print the consolidation prompt. `--agent` points it at that agent's past sessions of the project, `--from` at a second store to fold in (see [Consolidation](#consolidation)). |
-| `mdmem doctor` (alias `check`) | Check the store and the agents' wiring in both scopes, and exit 1 on a problem (see [mdmem doctor](#mdmem-doctor)). |
+| `mdmem doctor [--json]` (alias `check`) | Check the store and the agents' wiring in both scopes, and exit 1 on a problem (see [mdmem doctor](#mdmem-doctor)). |
 | `mdmem enable <agent…> \| --all [--project]` | Wire an agent in its user-wide files (the global scope), or with `--project` in the repository's files. It creates no store, and running it again changes nothing. `--all` wires the agents found on this machine (see [enable and disable](#enable-and-disable)). |
 | `mdmem disable <agent…> \| --all [--project]` | Remove exactly mdmem's entries from an agent's user-wide files, or with `--project` from the repository's. It leaves the store and needs none. `--all` takes the agents found on this machine. |
-| `mdmem status` | Show the store and its placement (or the home store the first save creates), the check in one line, and each agent's wiring in each scope, entry by entry (present or missing), with the warnings and notes below. A scope with no entry present is one line, `not wired`. It exits 3 when no agent is enabled in either scope (see [Exit codes and errors](#exit-codes-and-errors)). |
-| `mdmem store [local \| home \| list]` | Print the store's placement and path, move it to the other placement, or list every home store (see [Moving the store](#moving-the-store)). |
+| `mdmem status [--json]` | Show the store and its placement (or the home store the first save creates), the check in one line, and each agent's wiring in each scope, entry by entry (present or missing), with the warnings and notes below. A scope with no entry present is one line, `not wired`. It exits 3 when no agent is enabled in either scope (see [Exit codes and errors](#exit-codes-and-errors)). |
+| `mdmem store [local \| home \| list [--json]]` | Print the store's placement and path, move it to the other placement, or list every home store (see [Moving the store](#moving-the-store)). |
 | `mdmem import claude-code` | Import the memories Claude Code kept for the project, whether or not Claude Code is enabled, creating the store when there is none (see [Importing Claude Code's memories](#importing-claude-codes-memories)). |
 | `mdmem path` | Print the store directory, home or local. |
 | `mdmem version` (also `--version`, `-V`) | Print `mdmem`, its version (the one the MCP server reports), then the commit and the date it was built from: `mdmem 0.4.0 (970ae99 2026-12-05)`. A build from a source tree without git prints `unknown` for the commit; mdmem run from source prints `(unknown unknown)`. `-v` still works until 1.0. |
@@ -245,8 +245,7 @@ stdout stays empty:
 {"schema":"mdmem.error/1","error":{"code":"usage","message":"unknown option --forse for mdmem add","hint":"Did you mean --force? Run `mdmem add --help` for its options."}}
 ```
 
-No command prints its result as JSON yet, so each refuses `--json` as an
-unknown option, in that JSON form.
+The other commands refuse `--json` as an unknown option, in that JSON form.
 
 The exit status says why a command stopped, and the `code` of a JSON error
 names the reason:
@@ -270,6 +269,61 @@ session never fails on it.
 scope, even with entries missing. A store alone does not count, because no
 agent reads it. A project with an agent wired and no store yet is set up,
 because the first save creates the store.
+
+### JSON results
+
+`mdmem status`, `mdmem doctor`, `mdmem list`, `mdmem search` and
+`mdmem store list` take `--json` anywhere before `--`. Each then prints one JSON
+object on one line on stdout, with its schema id first:
+
+| Command | Schema id | Shape file |
+|---|---|---|
+| `mdmem status --json` | `mdmem.status/1` | [docs/schemas/mdmem.status.1.json](schemas/mdmem.status.1.json) |
+| `mdmem doctor --json` | `mdmem.doctor/1` | [docs/schemas/mdmem.doctor.1.json](schemas/mdmem.doctor.1.json) |
+| `mdmem list --json` | `mdmem.list/1` | [docs/schemas/mdmem.list.1.json](schemas/mdmem.list.1.json) |
+| `mdmem search <word>... --json` | `mdmem.search/1` | [docs/schemas/mdmem.search.1.json](schemas/mdmem.search.1.json) |
+| `mdmem store list --json` | `mdmem.store.list/1` | [docs/schemas/mdmem.store.list.1.json](schemas/mdmem.store.list.1.json) |
+
+Each shape file is a JSON Schema, and the tests compare each command's real
+output with it. Every field is always present, `null` when it has no value. The
+number after the slash changes only when a field is removed, renamed or changes
+type; a new field keeps it.
+
+A listing puts its entries in `items`, and sets `incomplete` to `true` with a
+`reason` when a source did not answer: `list` in a store with no index, or
+`search` when a memory does not parse.
+
+```console
+$ mdmem list --json
+{"schema":"mdmem.list/1","store":"/home/me/.mdmem/-home-me-app","items":[{"file":"uses-bun.md","title":"uses-bun","description":"This project uses bun, not node"}],"incomplete":false,"reason":null,"next":[]}
+```
+
+`status` and `doctor` report a negative verdict as a result on stdout, with its
+`outcome`: `doctor` gives `problems` and exits 1, `status` gives `not-set-up`
+and exits 3. Otherwise the outcome is `ok`.
+
+### Next steps
+
+When a result leaves work to do, its text ends with one `→ <command>` line per
+command, and its JSON lists the same commands in `next`:
+
+```console
+$ mdmem list
+The store /home/me/app/.mdmem has no index, MEMORY.md.
+→ mdmem reindex
+```
+
+| Command | Next step | When |
+|---|---|---|
+| `mdmem list` | `mdmem reindex` | the store has no index |
+| `mdmem doctor` | the fix, such as `mdmem reindex` or `mdmem enable claude-code` | a problem's whole fix is one mdmem command |
+| `mdmem status` | `mdmem enable --all` | no agent is wired |
+| `mdmem status` | each problem's fix, as for `doctor` | a problem's whole fix is one mdmem command |
+| `mdmem status` | `mdmem doctor` | some problem's fix takes more than one command |
+| `mdmem status` | `mdmem consolidate --from <home store>` | a local store hides a home store that holds memories |
+| `mdmem store local` | `git add .mdmem` | git does not ignore the local store |
+| `mdmem import claude-code` | `mdmem consolidate` | memories from more than one place were merged |
+| `mdmem import claude-code` | `mdmem enable claude-code` | Claude Code is not enabled |
 
 ### mdmem doctor
 
