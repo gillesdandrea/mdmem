@@ -17,6 +17,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 import { IGNORE_NOTE } from "../src/adapters/report.ts";
+import { parseCommandLine } from "../src/cli/parse.ts";
 import { reindex } from "../src/core/check.ts";
 import { SESSION_START_PARTS } from "../src/core/hook.ts";
 import { claudeProjectDir } from "../src/core/import.ts";
@@ -209,11 +210,42 @@ async function unstoredRepo(dir: string): Promise<void> {
 }
 
 describe("mcp server", () => {
-  test("every tool and parameter the skill names is one the server offers", async () => {
-    const skill = await readFile(
-      join(import.meta.dir, "..", "src", "cli", "SKILL.md"),
-      "utf-8"
+  test("the server's instructions say what the tools are for, when the command line serves better, and which command prints each guide", async () => {
+    // oxlint-disable-next-line require-await -- withServer takes an async session; this one only reads what initialization returned
+    await withServer(async ({ client }) => {
+      const instructions = client.getInstructions() ?? "";
+      expect(instructions.length).toBeGreaterThan(0);
+      expect(instructions.length).toBeLessThanOrEqual(1024);
+      const commands = [
+        ...instructions.matchAll(/`mdmem (?<line>[^`]+)`/gu),
+      ].map((match) => match.groups?.line ?? "");
+      expect(commands).toContain("--skill");
+      expect(commands).toContain("--skill mcp");
+      for (const line of commands) {
+        expect(() => parseCommandLine(line.split(" ")), line).not.toThrow();
+      }
+    });
+  });
+
+  test("each tool's description fits 400 characters, and memory_write's points to the guide holding the rest", async () => {
+    await withServer(async ({ client }) => {
+      const { tools } = await client.listTools();
+      for (const { name, description } of tools) {
+        expect(description?.length ?? 0, name).toBeLessThanOrEqual(400);
+      }
+      expect(
+        tools.find((tool) => tool.name === "memory_write")?.description
+      ).toContain("`mdmem --skill mcp`");
+    });
+  });
+
+  test("every tool and parameter the skill and the MCP guide name is one the server offers", async () => {
+    const guides = await Promise.all(
+      ["SKILL.md", "skills/mcp.md"].map((file) =>
+        readFile(join(import.meta.dir, "..", "src", "cli", file), "utf-8")
+      )
     );
+    const skill = guides.join("\n");
     const named = [...skill.matchAll(/`(?<code>[a-z]+(?:_[a-z]+)+)`/gu)].map(
       (match) => match.groups?.code ?? ""
     );

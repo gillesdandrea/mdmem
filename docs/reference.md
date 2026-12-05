@@ -221,7 +221,7 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem import claude-code [--json]` | Import the memories Claude Code kept for the project, whether or not Claude Code is enabled, creating the store when there is none (see [Importing Claude Code's memories](#importing-claude-codes-memories)). |
 | `mdmem path [--json]` | Print the store directory, home or local. |
 | `mdmem version` (also `--version`, `-V`) | Print `mdmem`, its version (the one the MCP server reports), then the commit and the date it was built from: `mdmem 0.4.0 (970ae99 2026-12-05)`. A build from a source tree without git prints `unknown` for the commit; mdmem run from source prints `(unknown unknown)`. `-v` still works until 1.0. |
-| `mdmem --skill` | Print the guide for agents, a complete `SKILL.md` compiled into mdmem: when to save and recall memories, the command and the MCP tool for each task, and what to leave to the user. It prints in any directory. |
+| `mdmem --skill [<topic> \| list]` | Print the guide for agents, a complete `SKILL.md` compiled into mdmem: when to save and recall memories, the command and the MCP tool for each task, and what to leave to the user. `mdmem --skill mcp` prints the rules of the MCP tools instead, and `mdmem --skill list` lists each guide's command with its description. An unknown topic exits 3. The guides print in any directory. |
 | `mdmem mcp` | Run the MCP server over stdio. |
 | `mdmem hook <agent> <part> [--global]` | Run by an agent's hooks, not typed by hand (see [mdmem hook](#mdmem-hook)). |
 
@@ -1069,6 +1069,14 @@ Code, plus three of its own. Agents save through it rather than by editing
 files, because their sandboxes refuse writes outside the working directory,
 which is where a home store always is
 ([ADR 0003](adr/0003-one-store-per-project-injected-by-hooks.md)).
+
+When a client connects, the server sends `instructions`, which Claude Code and
+Codex read. They say what the tools are for, that the command line covers what
+the tools do not (setup, moving the store, importing, consolidation) and
+filtering through the shell, and that `mdmem --skill` and `mdmem --skill mcp`
+print the guides. Each tool's description holds only what a call needs: IBM
+Bob loads every definition into each session. `mdmem --skill mcp` gives the
+rest of the rules this section describes.
 
 | Tool | Purpose |
 |---|---|
