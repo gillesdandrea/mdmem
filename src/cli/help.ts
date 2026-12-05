@@ -394,10 +394,18 @@ const PAGES: Record<string, CommandPage> = {
   version: {
     usage: "mdmem version",
     about:
-      "Print mdmem and its version, the one the MCP server reports. --version, -v and -V do the same.",
+      "Print mdmem's version, the one the MCP server reports, followed by the commit and the date it was built from. --version and -V do the same.",
     example: "mdmem --version",
     refuses: ["never"],
     exits: [],
+  },
+  "--skill": {
+    usage: "mdmem --skill",
+    about:
+      "Print the guide for agents as a complete SKILL.md: when to save and recall memories, the command and the MCP tool for each task, and what to leave to the user. The guide is compiled into mdmem, so it describes this version, and it prints in any directory.",
+    example: "mdmem --skill",
+    refuses: ["a topic follows --skill: mdmem has one skill"],
+    exits: ["not-found"],
   },
 };
 
@@ -406,8 +414,8 @@ const ALIASES: Record<string, string> = {
   rm: "delete",
   check: "doctor",
   "--version": "version",
-  "-v": "version",
   "-V": "version",
+  "-v": "version",
 };
 
 /** The top-level page's groups, by who runs the commands, each command on one line. */
@@ -466,8 +474,13 @@ const GROUPS: readonly { heading: string; rows: readonly Row[] }[] = [
 
 const OPTIONS: readonly Row[] = [
   ["-h, --help", "Show this help, or a command's"],
-  ["-v, --version", "Print mdmem's version"],
+  ["-V, --version", "Print mdmem's version, commit and build date"],
+  ["--skill", "Print the guide for agents"],
 ];
+
+/** The root help's last line (rule E3), for an agent reading it. */
+const SKILL_LINE =
+  "Are you an AI? Run `mdmem --skill` unless the skill is already in your context.";
 
 /** Rows indented by two spaces, their second column aligned. */
 function table(rows: readonly Row[]): string[] {
@@ -555,7 +568,7 @@ export function topLevelHelp(): string {
   for (const group of GROUPS) {
     lines.push(group.heading, ...table(group.rows), "");
   }
-  lines.push("Options:", ...table(OPTIONS), "", HELP_FOOTER);
+  lines.push("Options:", ...table(OPTIONS), "", HELP_FOOTER, SKILL_LINE);
   return lines.join("\n");
 }
 

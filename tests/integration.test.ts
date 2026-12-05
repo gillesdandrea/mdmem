@@ -1649,12 +1649,14 @@ describe("cli", () => {
     });
   });
 
-  test("--version, -v, -V and version print mdmem and package.json's version", async () => {
+  test("--version, -V, -v and version run from source print package.json's version, with no build to name", async () => {
     await withCliProject((root) => {
-      for (const flag of ["--version", "-v", "-V", "version"]) {
+      for (const flag of ["--version", "-V", "-v", "version"]) {
         const version = runCli(root, flag);
         expect(version.code).toBe(0);
-        expect(version.out).toBe(`mdmem ${packageJson.version}\n`);
+        expect(version.out).toBe(
+          `mdmem ${packageJson.version} (unknown unknown)\n`
+        );
         expect(version.err).toBe("");
       }
     });
@@ -1700,11 +1702,17 @@ describe("cli", () => {
           lines.filter((line) => line.startsWith(`  ${command} `))
         ).toHaveLength(1);
       }
-      expect(lines.some((line) => line.startsWith("  -v, --version "))).toBe(
+      expect(lines.some((line) => line.startsWith("  -V, --version "))).toBe(
         true
       );
-      expect(lines.at(-1)).toBe(
+      // -v still prints the version until 1.0, unlisted: -V is the convention's
+      expect(page.out).not.toMatch(/(?:^|[\s,])-v\b/mu);
+      expect(lines.some((line) => line.startsWith("  --skill "))).toBe(true);
+      expect(lines).toContain(
         "Use mdmem <command> --help for a command's arguments and flags."
+      );
+      expect(lines.at(-1)).toBe(
+        "Are you an AI? Run `mdmem --skill` unless the skill is already in your context."
       );
       for (const avoided of ["project files", "MEMORY.md", "lint", "validat"]) {
         expect(page.out).not.toContain(avoided);
@@ -1752,6 +1760,7 @@ describe("cli", () => {
         "hook",
         "mcp",
         "version",
+        "--skill",
       ]) {
         const page = runCli(root, command, "--help");
         expect(page.code).toBe(0);
@@ -1770,12 +1779,12 @@ describe("cli", () => {
     });
   });
 
-  test("search -- -h searches for -h, and -v -h prints version's page", async () => {
+  test("search -- -h searches for -h, and -V -h prints version's page", async () => {
     await withCliProject((root) => {
       const search = runCli(root, "search", "--", "-h");
       expect(search.code).toBe(0);
       expect(search.out).toBe('No memories matching "-h".\n');
-      expect(runCli(root, "-v", "-h").out).toBe(
+      expect(runCli(root, "-V", "-h").out).toBe(
         runCli(root, "help", "version").out
       );
     });

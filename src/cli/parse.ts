@@ -186,3 +186,95 @@ export function parseCommand<const O extends ParseArgsOptionsConfig>(
   }
   return { values: parsed.values, positionals: parsed.positionals };
 }
+
+export const ADD_OPTIONS = {
+  type: { type: "string" },
+  name: { type: "string" },
+  description: { type: "string" },
+  body: { type: "string" },
+  force: { type: "boolean" },
+} as const satisfies ParseArgsOptionsConfig;
+
+export const WIRING_OPTIONS = {
+  all: { type: "boolean" },
+  project: { type: "boolean" },
+} as const satisfies ParseArgsOptionsConfig;
+
+export const CONSOLIDATE_OPTIONS = {
+  agent: { type: "string" },
+  from: { type: "string" },
+} as const satisfies ParseArgsOptionsConfig;
+
+const ONE: Positionals = { min: 1, max: 1 };
+const ANY: Positionals = { min: 0, max: Number.POSITIVE_INFINITY };
+
+/**
+ * Every command's options and the count of its positional arguments, as its
+ * handler passes them to `parseCommand`. The skill's test parses every command
+ * line the skill gives with `parseCommandLine`, so the skill names only what the
+ * CLI accepts (rule G2).
+ */
+export const COMMAND_LINES = {
+  add: { options: ADD_OPTIONS, positionals: NONE },
+  list: { options: {}, positionals: NONE },
+  read: { options: {}, positionals: ONE },
+  edit: { options: {}, positionals: ONE },
+  delete: { options: {}, positionals: ONE },
+  rm: { options: {}, positionals: ONE },
+  search: { options: {}, positionals: { min: 1, max: ANY.max } },
+  reindex: { options: {}, positionals: NONE },
+  doctor: { options: {}, positionals: NONE },
+  check: { options: {}, positionals: NONE },
+  consolidate: { options: CONSOLIDATE_OPTIONS, positionals: NONE },
+  enable: { options: WIRING_OPTIONS, positionals: ANY },
+  disable: { options: WIRING_OPTIONS, positionals: ANY },
+  status: { options: {}, positionals: NONE },
+  store: { options: {}, positionals: { min: 0, max: 1 } },
+  import: { options: {}, positionals: ONE },
+  path: { options: {}, positionals: NONE },
+  version: { options: {}, positionals: NONE },
+  "--version": { options: {}, positionals: NONE },
+  "-V": { options: {}, positionals: NONE },
+  "-v": { options: {}, positionals: NONE },
+  "--skill": { options: {}, positionals: { min: 0, max: 1 } },
+  mcp: { options: {}, positionals: NONE },
+  hook: { options: { global: { type: "boolean" } }, positionals: ANY },
+} as const satisfies Record<
+  string,
+  { options: ParseArgsOptionsConfig; positionals: Positionals }
+>;
+
+export type CommandName = keyof typeof COMMAND_LINES;
+
+export const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
+
+/** Whether `args` ask for help, before any `--` that ends the options. */
+export function asksForHelp(args: readonly string[]): boolean {
+  return optionArgs(args).some((arg) => HELP_FLAGS.has(arg));
+}
+
+/** Every flag some command accepts, with the help flags and the commands spelled as flags. */
+export const ACCEPTED_FLAGS: readonly string[] = [
+  ...HELP_FLAGS,
+  ...Object.keys(COMMAND_LINES).filter((name) => name.startsWith("-")),
+  ...Object.values(COMMAND_LINES).flatMap(({ options }) =>
+    Object.keys(options).map((option) => `--${option}`)
+  ),
+];
+
+/** `argv`, the words after `mdmem`, parsed as the CLI parses them: throws the usage error it would print. */
+export function parseCommandLine(argv: readonly string[]): void {
+  const [command = "", ...args] = argv;
+  // `mdmem help [<command>]` and `mdmem --help` print a page before any parsing.
+  if (command === "help" || HELP_FLAGS.has(command)) {
+    return;
+  }
+  if (!Object.hasOwn(COMMAND_LINES, command)) {
+    throw usage(`unknown command "${command}"`, "Run `mdmem --help`.");
+  }
+  if (asksForHelp(args)) {
+    return;
+  }
+  const { options, positionals } = COMMAND_LINES[command as CommandName];
+  parseCommand(command, [...args], options, positionals);
+}

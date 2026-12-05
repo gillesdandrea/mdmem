@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`mdmem --skill`** prints a guide for agents as a complete `SKILL.md`:
+  when to save and recall memories, the command and the MCP tool for each
+  task (`mdmem add` and `memory_write`, `mdmem doctor` and `memory_check`),
+  how `--force` and `if_version` guard an overwrite, and what to leave to the
+  user. The guide is compiled into mdmem and prints in any directory. The
+  last line of `mdmem --help` points agents to it.
+
 ### Changed
 
 Scripts that read mdmem's exit status or its error text see these changes:
@@ -31,6 +40,13 @@ Scripts that read mdmem's exit status or its error text see these changes:
   With no editor set, it still prints the memory's path and exits 0, and now
   says on stderr to edit the file, then run `mdmem reindex`.
 - **Each command's `--help` lists its exit codes.**
+- **`mdmem --version` names the build.** It prints the commit and the build
+  date after the version: `mdmem <version> (<commit> <date>)`. A build
+  from a source tree without git prints `unknown` for the commit. A script
+  that compares the whole line with `mdmem <version>` must match its start
+  instead.
+- **`-V` is the version flag in help.** `-v` still prints the version until
+  1.0, but help no longer lists it.
 
 `mdmem doctor` still exits 1 on a problem, and `mdmem hook` still always
 exits 0.
