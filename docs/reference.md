@@ -191,7 +191,8 @@ is for the agents. `mdmem --help` lists the commands by who runs them:
 - run by the agents: `hook`, `mcp`.
 
 `mdmem <command> --help` (or `-h`, or `mdmem help <command>`) prints one
-command's usage, options, an example and the refusals it can give.
+command's usage, options, an example, the refusals it can give and its exit
+codes. `mdmem` alone prints the top-level page on stderr and exits 2.
 
 To save a memory from the shell:
 
@@ -214,7 +215,7 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem doctor` (alias `check`) | Check the store and the agents' wiring in both scopes, and exit 1 on a problem (see [mdmem doctor](#mdmem-doctor)). |
 | `mdmem enable <agent…> \| --all [--project]` | Wire an agent in its user-wide files (the global scope), or with `--project` in the repository's files. It creates no store, and running it again changes nothing. `--all` wires the agents found on this machine (see [enable and disable](#enable-and-disable)). |
 | `mdmem disable <agent…> \| --all [--project]` | Remove exactly mdmem's entries from an agent's user-wide files, or with `--project` from the repository's. It leaves the store and needs none. `--all` takes the agents found on this machine. |
-| `mdmem status` | Show the store and its placement (or the home store the first save creates), the check in one line, and each agent's wiring in each scope, entry by entry (present or missing), with the warnings and notes below. A scope with no entry present is one line, `not wired`. |
+| `mdmem status` | Show the store and its placement (or the home store the first save creates), the check in one line, and each agent's wiring in each scope, entry by entry (present or missing), with the warnings and notes below. A scope with no entry present is one line, `not wired`. It exits 3 when no agent is enabled in either scope (see [Exit codes and errors](#exit-codes-and-errors)). |
 | `mdmem store [local \| home \| list]` | Print the store's placement and path, move it to the other placement, or list every home store (see [Moving the store](#moving-the-store)). |
 | `mdmem import claude-code` | Import the memories Claude Code kept for the project, whether or not Claude Code is enabled, creating the store when there is none (see [Importing Claude Code's memories](#importing-claude-codes-memories)). |
 | `mdmem path` | Print the store directory, home or local. |
@@ -224,6 +225,50 @@ mdmem add --type feedback --name uses-bun \
 
 Agents: `claude-code`, `bob`, `codex`. Memory types: `user`, `feedback`,
 `project`, `reference`.
+
+### Exit codes and errors
+
+An error prints its cause on stderr after `mdmem:`, then the fix on a `hint:`
+line when there is one:
+
+```console
+$ mdmem read gone
+mdmem: No memory document at "gone.md"
+hint: List the memories for their names, with memory_list or `mdmem list`.
+```
+
+With `--json` anywhere before `--`, the error is one JSON line on stderr and
+stdout stays empty:
+
+```json
+{"schema":"mdmem.error/1","error":{"code":"usage","message":"unknown option --forse for mdmem add","hint":"Did you mean --force? Run `mdmem add --help` for its options."}}
+```
+
+No command prints its result as JSON yet, so each refuses `--json` as an
+unknown option, in that JSON form.
+
+The exit status says why a command stopped, and the `code` of a JSON error
+names the reason:
+
+| Exit | Code | Meaning |
+|---|---|---|
+| 1 | `failed` | mdmem could not do it, for a reason the message gives |
+| 1 | `refused` | refused: it would damage the store or lose someone's work |
+| 1 | `conflict` | the memory changed while the command ran, so it was left as is |
+| 1 | `problems` | the check found a problem |
+| 2 | `usage` | the command line is wrong, so nothing was done |
+| 3 | `not-found` | the memory or the store named does not exist |
+| 3 | `not-set-up` | mdmem is not set up here: no agent is wired in any scope |
+
+A usage error names the nearest valid command or option when there is one,
+and the help page that lists them. Each command's `--help` lists the codes it
+can return besides 0 and 2. `mdmem hook` always exits 0, so an agent's
+session never fails on it.
+
+`mdmem status` treats mdmem as set up when some agent is enabled in either
+scope, even with entries missing. A store alone does not count, because no
+agent reads it. A project with an agent wired and no store yet is set up,
+because the first save creates the store.
 
 ### mdmem doctor
 
@@ -463,7 +508,12 @@ refused: the store stays as it was, and the command prints where the copy is
 kept, so the edit is not lost.
 
 With no `$VISUAL` or `$EDITOR` set, `mdmem edit` prints the memory's path
-instead of opening it. Edit the file by hand, then run `mdmem reindex`.
+instead of opening it, and a `hint:` line on stderr. Edit the file by hand, then
+run `mdmem reindex`.
+
+With an editor set, `mdmem edit` needs a terminal on stdin. Without one, as
+when an agent runs it, it exits 2 and names `mdmem add --force`, which
+overwrites a memory with no editor.
 
 ## The memory protocol
 

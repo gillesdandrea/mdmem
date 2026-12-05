@@ -1,0 +1,188 @@
+import { parseArgs } from "node:util";
+import type { ParseArgsOptionsConfig } from "node:util";
+
+import { RefusalError } from "../core/refusal.ts";
+
+/** A usage error (exit 2): the command line is wrong, and nothing was done. */
+export function usage(message: string, hint: string): RefusalError {
+  return new RefusalError(message, { code: "usage", hint });
+}
+
+/** The positional arguments a command takes, and how to name a missing one. */
+export interface Positionals {
+  min: number;
+  max: number;
+  /** What a missing one is, after "mdmem <command> needs". */
+  needs?: string;
+  /** The command line that has them, such as `mdmem read <name>`. */
+  form?: string;
+}
+
+const NONE: Positionals = { min: 0, max: 0 };
+
+/** The edit distance between `a` and `b`: insertions, deletions and substitutions. */
+function distance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      const substitution =
+        (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1);
+      current.push(
+        Math.min(
+          (previous[j] ?? 0) + 1,
+          (current[j - 1] ?? 0) + 1,
+          substitution
+        )
+      );
+    }
+    previous = current;
+  }
+  return previous[b.length] ?? 0;
+}
+
+/** The candidate nearest `name`, when it is near enough to be a typo of it: one edit away, or two for a name longer than four characters. */
+export function nearest(
+  name: string,
+  candidates: readonly string[]
+): string | undefined {
+  let best: string | undefined;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const candidate of candidates) {
+    const d = distance(name, candidate);
+    if (d < bestDistance) {
+      best = candidate;
+      bestDistance = d;
+    }
+  }
+  return bestDistance <= (name.length > 4 ? 2 : 1) ? best : undefined;
+}
+
+/** "Did you mean X? " when `name` is near a candidate, else nothing. */
+export function didYouMean(
+  name: string,
+  candidates: readonly string[]
+): string {
+  const near = nearest(name, candidates);
+  return near === undefined ? "" : `Did you mean ${near}? `;
+}
+
+/** The arguments before `--`, the only ones that can be options. */
+function optionArgs(args: readonly string[]): readonly string[] {
+  const end = args.indexOf("--");
+  return end === -1 ? args : args.slice(0, end);
+}
+
+/** The first option in `args` that `options` does not define, as typed. */
+function unknownOption(
+  args: readonly string[],
+  options: ParseArgsOptionsConfig
+): string | undefined {
+  const scan = optionArgs(args);
+  for (let i = 0; i < scan.length; i += 1) {
+    const arg = scan[i] ?? "";
+    if (!arg.startsWith("-") || arg === "-") {
+      continue;
+    }
+    const [name = ""] = arg.replace(/^--?/u, "").split("=");
+    const option = arg.startsWith("--") ? options[name] : undefined;
+    if (option === undefined) {
+      return arg.split("=")[0];
+    }
+    if (option.type === "string" && !arg.includes("=")) {
+      i += 1;
+    }
+  }
+  return undefined;
+}
+
+/** The option of `args` whose value is missing or not allowed, with what is wrong with it. */
+function badValue(
+  args: readonly string[],
+  options: ParseArgsOptionsConfig
+): string | undefined {
+  const scan = optionArgs(args);
+  for (const [i, arg] of scan.entries()) {
+    const [name = "", value] = arg.slice(2).split("=");
+    const option = arg.startsWith("--") ? options[name] : undefined;
+    if (option?.type === "boolean" && value !== undefined) {
+      return `--${name} takes no value`;
+    }
+    const next = scan[i + 1];
+    if (
+      option?.type === "string" &&
+      value === undefined &&
+      (next === undefined || next.startsWith("-"))
+    ) {
+      return `--${name} needs a value`;
+    }
+  }
+  return undefined;
+}
+
+function hasCode(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
+}
+
+/** The usage refusal for an error `parseArgs` threw on `args`, in mdmem's words, never the parser's. */
+function parserRefusal(
+  command: string,
+  args: readonly string[],
+  options: ParseArgsOptionsConfig,
+  error: unknown
+): unknown {
+  const help = `Run \`mdmem ${command} --help\` for its options.`;
+  if (hasCode(error, "ERR_PARSE_ARGS_UNKNOWN_OPTION")) {
+    const option = unknownOption(args, options) ?? "";
+    const names = Object.keys(options).map((name) => `--${name}`);
+    return usage(
+      `unknown option ${option} for mdmem ${command}`,
+      `${didYouMean(option, names)}${help}`
+    );
+  }
+  if (hasCode(error, "ERR_PARSE_ARGS_INVALID_OPTION_VALUE")) {
+    const problem =
+      badValue(args, options) ?? "an option has a value it does not take";
+    return usage(`${problem} for mdmem ${command}`, help);
+  }
+  return error;
+}
+
+/**
+ * `args` parsed for `mdmem <command>`: every option must be one of `options`,
+ * and the positionals must number between `positionals.min` and `.max`. A wrong
+ * command line is refused as a usage error, which names the command's help or the
+ * form that is missing (rule A3).
+ */
+export function parseCommand<const O extends ParseArgsOptionsConfig>(
+  command: string,
+  args: string[],
+  options: O,
+  positionals: Positionals = NONE
+): {
+  values: ReturnType<typeof parseArgs<{ options: O }>>["values"];
+  positionals: string[];
+} {
+  let parsed: ReturnType<
+    typeof parseArgs<{ options: O; allowPositionals: true }>
+  >;
+  try {
+    parsed = parseArgs({ args, options, allowPositionals: true, strict: true });
+  } catch (error) {
+    throw parserRefusal(command, args, options, error);
+  }
+  const extra = parsed.positionals[positionals.max];
+  if (extra !== undefined) {
+    throw usage(
+      `unexpected argument "${extra}" for mdmem ${command}`,
+      `Run \`mdmem ${command} --help\` for its arguments.`
+    );
+  }
+  if (parsed.positionals.length < positionals.min) {
+    throw usage(
+      `mdmem ${command} needs ${positionals.needs ?? "an argument"}`,
+      `Run \`${positionals.form ?? `mdmem ${command} --help`}\`.`
+    );
+  }
+  return { values: parsed.values, positionals: parsed.positionals };
+}

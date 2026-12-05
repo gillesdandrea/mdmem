@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+Scripts that read mdmem's exit status or its error text see these changes:
+
+- **Usage errors exit 2, not 1.** An unknown command, option or argument, a
+  missing argument and a bad value all exit 2, and nothing is done. An unknown
+  option no longer prints Node's wording; the error names the option, the
+  command and the nearest valid name.
+- **A memory or store that does not exist exits 3, not 1.** For example,
+  `mdmem read gone`, or `mdmem path` before the first save.
+- **`mdmem status` exits 3 where no agent is wired** in either scope. It
+  exited 0 everywhere before.
+- **Bare `mdmem` prints its help on stderr and exits 2.** `mdmem --help`,
+  `-h` and `mdmem help` still print it on stdout and exit 0.
+- **An error is two lines:** the cause after `mdmem:`, then the fix after
+  `hint:`. With `--json` on the command line, it is one JSON line on stderr
+  with a `code` such as `usage` or `not-found`.
+- **Commands that took no options now refuse one.** `mdmem status --x` and
+  `mdmem path extra` used to ignore the extra argument.
+- **`mdmem edit` with an editor set refuses without a terminal** and exits 2,
+  naming `mdmem add --force`. An agent's run no longer hangs in the editor.
+  With no editor set, it still prints the memory's path and exits 0, and now
+  says on stderr to edit the file, then run `mdmem reindex`.
+- **Each command's `--help` lists its exit codes.**
+
+`mdmem doctor` still exits 1 on a problem, and `mdmem hook` still always
+exits 0.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added

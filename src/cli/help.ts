@@ -1,11 +1,13 @@
 import { adapterIds } from "../adapters/index.ts";
+import { EXIT_CODES } from "../core/exit-codes.ts";
+import type { ExitSlug } from "../core/exit-codes.ts";
 import { HOOK_AGENTS, HOOK_PARTS } from "../core/hook.ts";
 import { MEMORY_TYPES } from "../core/memory.ts";
 
 /**
  * The CLI's help: the top-level page, which lists the commands in three groups by
  * who runs them, one line each, and one page per command with its options, an
- * example and the refusals it can give. The words are the glossary's
+ * example, the refusals it can give and its exit codes. The words are the glossary's
  * (GLOSSARY.md): store, memory, index, wiring, scope, check, note, consolidation.
  */
 
@@ -34,7 +36,11 @@ interface CommandPage {
   example: string;
   /** One line per refusal, or one line saying the command never refuses. */
   refuses: readonly string[];
+  /** The exit codes it can return other than 0 and 2, by slug (exit-codes.ts), or `always-0` for one that never fails. */
+  exits: readonly ExitSlug[] | "always-0";
 }
+
+const WIRING_EXITS: readonly ExitSlug[] = ["refused", "failed"];
 
 const SCOPES: Section = {
   heading: "Scopes:",
@@ -111,6 +117,7 @@ const PAGES: Record<string, CommandPage> = {
       "with --project, in a bare repository or the folder holding one",
       "with --project, in the home directory, which the global scope wires",
     ],
+    exits: WIRING_EXITS,
   },
   disable: {
     usage: "mdmem disable <agent…> | --all [--project]",
@@ -133,13 +140,15 @@ const PAGES: Record<string, CommandPage> = {
       ...WIRING_REFUSALS,
       "with --project, in the home directory, which the global scope wires",
     ],
+    exits: WIRING_EXITS,
   },
   status: {
     usage: "mdmem status",
     about:
-      "Show the store and its placement, or the home store the first memory write creates, the check in one line, whether git ignores a local store, and each agent's wiring in each scope, entry by entry. Warnings follow for memories in a home store a local store hides, for what mdmem cannot check, and for wiring an agent started here would not get.",
+      "Show the store and its placement, or the home store the first memory write creates, the check in one line, whether git ignores a local store, and each agent's wiring in each scope, entry by entry. Warnings follow for memories in a home store a local store hides, for what mdmem cannot check, and for wiring an agent started here would not get. It exits 0 when some agent is wired here in either scope, even in part, and 3 when none is. A store alone does not count: no agent reads it.",
     example: "mdmem status",
-    refuses: ["never: it shows what it finds and exits 0"],
+    refuses: ["never: it shows what it finds"],
+    exits: ["not-set-up", "failed"],
   },
   doctor: {
     usage: "mdmem doctor",
@@ -149,6 +158,7 @@ const PAGES: Record<string, CommandPage> = {
     refuses: [
       "never: it exits 1 when the check finds a problem, and 0 when notes are its only findings",
     ],
+    exits: ["problems", "failed"],
   },
   consolidate: {
     usage: "mdmem consolidate [--agent <agent>] [--from <dir>]",
@@ -189,6 +199,7 @@ const PAGES: Record<string, CommandPage> = {
       "--agent names an unknown agent",
       "--from names no directory, or this store's",
     ],
+    exits: ["not-found", "failed"],
   },
   add: {
     usage:
@@ -224,6 +235,7 @@ const PAGES: Record<string, CommandPage> = {
       "a memory with that name exists and --force is not given",
       "with --force, the memory changes while it is saved",
     ],
+    exits: ["refused", "conflict", "failed"],
   },
   read: {
     usage: "mdmem read <name>",
@@ -236,6 +248,7 @@ const PAGES: Record<string, CommandPage> = {
       "no memory has that name",
       "the path leads outside the store",
     ],
+    exits: ["not-found", "failed"],
   },
   edit: {
     usage: "mdmem edit <name>",
@@ -247,11 +260,13 @@ const PAGES: Record<string, CommandPage> = {
       NO_STORE,
       INDEX_OR_NESTED,
       "no memory has that name",
+      "$VISUAL or $EDITOR is set and stdin is not a terminal: mdmem add --force saves a memory without one",
       "the editor exits with an error",
       "the editor removed the copy, so there is no edit to read",
       "the edit does not parse, changes the memory's name, or looks like it holds a secret",
       "the memory changes while you edit it",
     ],
+    exits: ["not-found", "refused", "conflict", "failed"],
   },
   delete: {
     usage: "mdmem delete <name>",
@@ -265,6 +280,7 @@ const PAGES: Record<string, CommandPage> = {
       "no memory has that name",
       "the memory changes while it is deleted",
     ],
+    exits: ["not-found", "conflict", "failed"],
   },
   list: {
     usage: "mdmem list",
@@ -272,6 +288,7 @@ const PAGES: Record<string, CommandPage> = {
       "Print the index: one pointer per memory, as agents read it at the start of every session. A missing index is created first.",
     example: "mdmem list",
     refuses: [NO_STORE],
+    exits: ["failed"],
   },
   search: {
     usage: "mdmem search [--] <word>...",
@@ -279,6 +296,7 @@ const PAGES: Record<string, CommandPage> = {
       "Print the memories that match the query, best match first, each with its description. Each word is stemmed and matched on its own in a memory's name, description, headings or body. Quote text to require an exact phrase. Common function words are ignored. The arguments are the words of the query, quoted or not. A memory that does not parse is left out and named in a warning. Put -- before a query that is -h or --help.",
     example: "mdmem search bun tests",
     refuses: ["no query is given", NO_STORE],
+    exits: ["failed"],
   },
   reindex: {
     usage: "mdmem reindex",
@@ -286,6 +304,7 @@ const PAGES: Record<string, CommandPage> = {
       "Bring the index up to date with the memories, keeping its lines that are not pointers. Run it after editing a memory by hand. A memory that does not parse keeps the pointer it has and is named in a warning.",
     example: "mdmem reindex",
     refuses: [NO_STORE],
+    exits: ["not-found", "failed"],
   },
   path: {
     usage: "mdmem path",
@@ -293,6 +312,7 @@ const PAGES: Record<string, CommandPage> = {
       "Print the absolute path of the project's store, home or local. It finds the store from any folder of the project, as the other commands do; mdmem store also names the placement.",
     example: 'cd "$(mdmem path)"',
     refuses: [NO_STORE],
+    exits: ["not-found", "failed"],
   },
   hook: {
     usage: "mdmem hook <agent> <part> [--global]",
@@ -320,6 +340,7 @@ const PAGES: Record<string, CommandPage> = {
     refuses: [
       "never: it exits 0, and an error becomes a one-line context saying why the memory could not be loaded",
     ],
+    exits: "always-0",
   },
   import: {
     usage: "mdmem import claude-code",
@@ -329,6 +350,7 @@ const PAGES: Record<string, CommandPage> = {
     refuses: [
       "an agent other than claude-code, the only one that keeps memories of its own per project",
     ],
+    exits: ["failed"],
   },
   store: {
     usage: "mdmem store [local | home | list]",
@@ -357,6 +379,7 @@ const PAGES: Record<string, CommandPage> = {
       "store local in the home directory, where ~/.mdmem holds the home stores",
       "store local in a repository whose git directory is not named .git (a bare x.git, a worktree of one, --separate-git-dir), where .mdmem would sit inside that git directory",
     ],
+    exits: ["refused", "failed"],
   },
   mcp: {
     usage: "mdmem mcp",
@@ -366,6 +389,7 @@ const PAGES: Record<string, CommandPage> = {
     refuses: [
       "never: a tool that refuses returns its refusal as that tool's error result",
     ],
+    exits: ["failed"],
   },
   version: {
     usage: "mdmem version",
@@ -373,6 +397,7 @@ const PAGES: Record<string, CommandPage> = {
       "Print mdmem and its version, the one the MCP server reports. --version, -v and -V do the same.",
     example: "mdmem --version",
     refuses: ["never"],
+    exits: [],
   },
 };
 
@@ -504,7 +529,27 @@ function refusals(refuses: readonly string[]): string[] {
     : section({ heading: "Never refuses:", lines: [instead] });
 }
 
-/** The page `mdmem`, `mdmem help`, `-h` and `--help` print. */
+/** A page's exit codes, each row read from the one enumeration (exit-codes.ts): its number, slug and meaning. */
+function exitCodes(exits: CommandPage["exits"]): string[] {
+  if (exits === "always-0") {
+    return [
+      "Exit codes:",
+      "  0 always, so an agent's session never fails on it",
+      "",
+    ];
+  }
+  const width = Math.max(0, ...exits.map((slug) => slug.length));
+  const rows =
+    exits.length === 0
+      ? ["  none"]
+      : exits.map(
+          (slug) =>
+            `  ${EXIT_CODES[slug].code}  ${slug.padEnd(width)}  ${EXIT_CODES[slug].meaning}`
+        );
+  return ["Exit codes other than 0 and 2:", ...rows, ""];
+}
+
+/** The page `mdmem help`, `-h` and `--help` print on stdout, and bare `mdmem` on stderr. */
 export function topLevelHelp(): string {
   const lines = [TAGLINE, "", USAGE_LINE, ""];
   for (const group of GROUPS) {
@@ -529,14 +574,13 @@ export function commandHelp(command: string): string | undefined {
     "Example:",
     `  ${page.example}`,
     "",
-    ...refusals(page.refuses)
+    ...refusals(page.refuses),
+    ...exitCodes(page.exits)
   );
   return lines.join("\n").trimEnd();
 }
 
-/** What an unknown command, or `mdmem help` of one, prints on stderr: a line naming it, the usage line and the footer. */
-export function unknownCommandHelp(command: string): string {
-  return [`mdmem: unknown command "${command}"`, USAGE_LINE, HELP_FOOTER].join(
-    "\n"
-  );
+/** Every name a command answers to, its aliases included. */
+export function commandNames(): string[] {
+  return [...Object.keys(PAGES), ...Object.keys(ALIASES), "help"];
 }

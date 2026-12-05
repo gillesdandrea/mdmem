@@ -12,7 +12,7 @@ oxlint and oxfmt, through Ultracite, own style; the `ultracite` skill holds its 
 
 - `src/` runs on Node with no bun: use Node APIs. `bun run build` refuses a Bun API.
 - `templates/` is copied verbatim into users' instruction files.
-- A CLI error, warning or refusal states the cause, then the fix as its own sentence in the imperative.
+- A CLI error or warning prints its cause on the `mdmem:` line, then its fix on a `hint:` line, one imperative sentence. An error is a `RefusalError` carrying a slug from `EXIT_CODES` in `src/core/exit-codes.ts`, which sets the exit status and each help page's exit codes.
 - Text a person reads (README, `docs/`, the changelog, CLI output) goes through the `write-better` skill. Text an agent reads (this file, `docs/agents/`, `templates/`, the MCP tool descriptions) goes through `writing-for-agents`.
 
 ## Git workflow

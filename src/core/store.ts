@@ -47,7 +47,7 @@ export class VersionConflictError extends RefusalError {
   readonly current: string | undefined;
 
   constructor(path: string, current: string | undefined, reason: string) {
-    super(`Version conflict on "${path}": ${reason}`);
+    super(`Version conflict on "${path}": ${reason}`, { code: "conflict" });
     this.name = "VersionConflictError";
     this.path = path;
     this.current = current;
@@ -81,7 +81,10 @@ export class MemoryStore {
   private full(path: string): string {
     const full = resolve(this.root, path);
     if (full !== this.root && !full.startsWith(this.root + sep)) {
-      throw new RefusalError(`Path "${path}" escapes the memory store`);
+      throw new RefusalError(`Path "${path}" escapes the memory store`, {
+        code: "usage",
+        hint: "Use a path inside the store.",
+      });
     }
     return full;
   }

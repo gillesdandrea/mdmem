@@ -95,7 +95,8 @@ function refuseAtHome(
   const { project } = ctx;
   if (project !== undefined && projectAtHome(ctx, project)) {
     throw new RefusalError(
-      `${project.root} is your home directory. There Claude Code's and Codex's project files are, by default, their user-wide files, which the global scope already wires. Run \`mdmem ${mode}\` without --project.`
+      `${project.root} is your home directory. There Claude Code's and Codex's project files are, by default, their user-wide files, which the global scope already wires`,
+      { code: "usage", hint: `Run \`mdmem ${mode}\` without --project.` }
     );
   }
   return ctx;
@@ -118,10 +119,11 @@ export function enableContext(cwd: string, scope: Scope): AdapterContext {
     );
     const where =
       worktrees.length > 0
-        ? `run it in one of the repository's worktrees (\`git worktree list\`): ${worktrees.join(", ")}`
-        : "add a worktree with `git worktree add <path>` and run it there";
+        ? `Run it in one of the repository's worktrees (\`git worktree list\`): ${worktrees.join(", ")}`
+        : "Add a worktree with `git worktree add <path>` and run it there.";
     throw new RefusalError(
-      `${cwd} is not in a work tree (a bare repository, or the folder holding one), and agents read their files only from a work tree: ${where}`
+      `${cwd} is not in a work tree (a bare repository, or the folder holding one), and agents read their files only from a work tree`,
+      { code: "usage", hint: where }
     );
   }
   return refuseAtHome(locateContext(cwd), "enable");

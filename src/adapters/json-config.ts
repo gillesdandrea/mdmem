@@ -7,7 +7,7 @@ import { isObject, valueAt } from "../core/object.ts";
 import type { PlainObject } from "../core/object.ts";
 import { heldKeyRefusal, RefusalError } from "../core/refusal.ts";
 import { lineEndingOf, messageOf } from "../core/text.ts";
-import { unreadableRefusal } from "./adapter.ts";
+import { FIX_AND_RERUN, unreadableRefusal } from "./adapter.ts";
 import type {
   KeyIdentity,
   UnreadableFile,
@@ -366,7 +366,7 @@ async function tryReadConfig(root: string, file: string): Promise<ConfigRead> {
 async function readConfig(root: string, file: string): Promise<ReadConfig> {
   const read = await tryReadConfig(root, file);
   if ("unreadable" in read) {
-    throw new RefusalError(unreadableRefusal(read.unreadable));
+    throw unreadableRefusal(read.unreadable);
   }
   return read;
 }
@@ -406,8 +406,8 @@ function changeEntries(
       }
     } catch (error) {
       throw new RefusalError(
-        `${file}: ${messageOf(error)}, so mdmem cannot ${mode} its ${entry.label}: fix it, then run the command again`,
-        { cause: error }
+        `${file}: ${messageOf(error)}, so mdmem cannot ${mode} its ${entry.label}`,
+        { cause: error, hint: FIX_AND_RERUN }
       );
     }
     changed.push(entry.label);
