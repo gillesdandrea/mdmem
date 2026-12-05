@@ -270,9 +270,12 @@ describe("memory operations", () => {
         "notes/draft.md",
         await store.version("notes/draft.md")
       )
-    ).rejects.toThrow(
-      'Refused "notes/draft.md": memories live at the top of the store, and nested files are never indexed or searched; use a path with no directory'
-    );
+    ).rejects.toMatchObject({
+      message:
+        'Refused "notes/draft.md": memories live at the top of the store, and nested files are never indexed or searched',
+      code: "usage",
+      hint: "Use a path with no directory.",
+    });
     expect(await readFile(join(dir, "notes/draft.md"), "utf-8")).toBe("hi\n");
   });
 
@@ -312,28 +315,36 @@ describe("memory operations", () => {
     const content = memoryText("Uses bun, always");
     await expect(
       writeDocument(store, "uses_bun.md", content, "new")
-    ).rejects.toThrow(
-      'Refused "uses_bun.md": its name is "Uses bun, always", but a memory\'s name must equal its file name without .md. Set the name to "uses_bun".'
-    );
+    ).rejects.toMatchObject({
+      message:
+        'Refused "uses_bun.md": its name is "Uses bun, always", but a memory\'s name must equal its file name without .md',
+      hint: 'Set the name to "uses_bun".',
+    });
     expect(store.exists("uses_bun.md")).toBe(false);
   });
 
   test("writeDocument refuses a file name in neither kebab-case nor snake_case, before comparing the name", async () => {
     await expect(
       writeDocument(store, "My Note.md", memoryText("My Note"), "new")
-    ).rejects.toThrow(
-      'Refused "My Note.md": mdmem writes only memories named in kebab-case or snake_case (lowercase letters and digits, words joined by - or _), and "My Note" is neither. Write it at "my-note.md" instead.'
-    );
+    ).rejects.toMatchObject({
+      message:
+        'Refused "My Note.md": mdmem writes only memories named in kebab-case or snake_case (lowercase letters and digits, words joined by - or _), and "My Note" is neither',
+      hint: 'Write it at "my-note.md" instead.',
+    });
     await expect(
       writeDocument(store, "Foo.md", memoryText("foo"), "new")
-    ).rejects.toThrow(/"Foo" is neither\. Write it at "foo\.md" instead\.$/u);
+    ).rejects.toMatchObject({ hint: 'Write it at "foo.md" instead.' });
   });
 
   test("checkMemoryWrite refuses invalid frontmatter on one line, with the file's line, and the quoting fix only for a quoting mistake", () => {
     const quoting =
       '---\r\nname: note\r\ndescription: "Run it" now\r\nmetadata:\r\n  type: project\r\n---\r\n\r\nx\r\n';
     expect(() => checkMemoryWrite("note.md", quoting)).toThrow(
-      'note.md does not parse: the frontmatter is not valid YAML: Unexpected scalar at node end at line 3, column 23. Fix the quoting: quote a value in full or leave it unquoted, quote a value that holds ": " or " #", and double each \' inside single quotes.'
+      expect.objectContaining({
+        message:
+          "note.md does not parse: the frontmatter is not valid YAML: Unexpected scalar at node end at line 3, column 23",
+        hint: 'Fix the quoting: quote a value in full or leave it unquoted, quote a value that holds ": " or " #", and double each \' inside single quotes.',
+      })
     );
     const duplicate =
       "---\nname: note\nname: note\ndescription: d\nmetadata:\n  type: project\n---\n\nx\n";

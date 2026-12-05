@@ -1141,7 +1141,9 @@ describe("mcp server", () => {
       );
       await expect(
         client.getPrompt({ name: "consolidate", arguments: { agent: "nope" } })
-      ).rejects.toThrow('unknown agent "nope". Known: claude-code, bob, codex');
+      ).rejects.toThrow(
+        'unknown agent "nope". Name one of the known agents: claude-code, bob, codex.'
+      );
     });
   });
 
@@ -1155,7 +1157,7 @@ describe("mcp server", () => {
         });
         expect(read.isError).toBe(true);
         expect(textOf(read)).toBe(
-          `No store for this project yet: the first memory write (memory_write, \`mdmem add\`) creates the home store ${store.root}`
+          `No store for this project yet. Save a memory with memory_write or \`mdmem add\`: the first write creates the home store ${store.root}.`
         );
         // Listing and searching a store not created yet find no memories and create nothing.
         const id = basename(store.project);

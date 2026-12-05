@@ -8,7 +8,7 @@ import { isObject, valueAt } from "../core/object.ts";
 import type { PlainObject } from "../core/object.ts";
 import { heldKeyRefusal, RefusalError } from "../core/refusal.ts";
 import { LINE_BREAK_RE, lineEndingOf, messageOf } from "../core/text.ts";
-import { unreadableRefusal } from "./adapter.ts";
+import { FIX_AND_RERUN, unreadableRefusal } from "./adapter.ts";
 import type { KeyIdentity, UnreadableFile, WiringMode } from "./adapter.ts";
 import type { PlannedFile } from "./json-config.ts";
 
@@ -90,7 +90,7 @@ async function readToml(
 ): Promise<{ path: string; raw: string | undefined; doc: TomlObject }> {
   const read = await tryReadToml(root, file);
   if ("unreadable" in read) {
-    throw new RefusalError(unreadableRefusal(read.unreadable));
+    throw unreadableRefusal(read.unreadable);
   }
   return read;
 }
@@ -101,7 +101,8 @@ function checkShape(doc: TomlObject, entry: TomlTableEntry): void {
     const value = valueAt(doc, entry.path.slice(0, depth));
     if (value !== undefined && !isObject(value)) {
       throw new RefusalError(
-        `${entry.file}: "${entry.path.slice(0, depth).join(".")}" is not a table, so mdmem cannot change its ${entry.label}: fix it, then run the command again`
+        `${entry.file}: "${entry.path.slice(0, depth).join(".")}" is not a table, so mdmem cannot change its ${entry.label}`,
+        { hint: FIX_AND_RERUN }
       );
     }
   }

@@ -238,11 +238,12 @@ describe("claude-code wiring", () => {
       await mkdir(join(root, ".claude"));
       await writeFile(join(root, CLAUDE_SETTINGS), settingsText, "utf-8");
 
-      await expect(claudeCodeAdapter.enable(ctx, "project")).rejects.toThrow(
-        new RefusalError(
-          `${CLAUDE_SETTINGS}: autoMemoryEnabled holds a value that is not mdmem's, so mdmem will not overwrite it: remove it or set it to false, then run the command again`
-        )
-      );
+      await expect(
+        claudeCodeAdapter.enable(ctx, "project")
+      ).rejects.toMatchObject({
+        message: `${CLAUDE_SETTINGS}: autoMemoryEnabled holds a value that is not mdmem's, so mdmem will not overwrite it`,
+        hint: "Remove it or set it to false, then run the command again.",
+      });
       expect(await readText(join(root, CLAUDE_SETTINGS))).toBe(settingsText);
       expect(existsSync(join(root, MCP_CONFIG))).toBe(false);
     } finally {
@@ -932,9 +933,10 @@ describe("codex wiring", () => {
       const refused = codexAdapter.enable(ctx, "project");
       await expect(refused).rejects.toThrow(RefusalError);
       // One line, as the CLI prints a refusal: toml-patch's caret diagram is left out.
-      await expect(refused).rejects.toThrow(
-        `${CODEX_CONFIG} is not valid TOML (Error parsing TOML (1, 1): Expected value, reached EOF): fix it, then run the command again`
-      );
+      await expect(refused).rejects.toMatchObject({
+        message: `${CODEX_CONFIG} is not valid TOML (Error parsing TOML (1, 1): Expected value, reached EOF)`,
+        hint: "Fix it, then run the command again.",
+      });
       expect(existsSync(join(root, CODEX_HOOKS_FILE))).toBe(false);
       expect(await readText(join(root, CODEX_CONFIG))).toBe("model = \n");
     } finally {
@@ -980,11 +982,10 @@ describe("codex wiring", () => {
       '[mcp_servers.mdmem]\ncommand = "bun"\nargs = ["run", "/dev/mdmem/src/cli/index.ts", "mcp"]\n';
     const { root, ctx } = await codexProject(undefined, { toml });
     try {
-      await expect(codexAdapter.enable(ctx, "project")).rejects.toThrow(
-        new RefusalError(
-          `${CODEX_CONFIG}: [mcp_servers.mdmem] holds a value that is not mdmem's, so mdmem will not overwrite it: remove or rename it, or set its command to "mdmem" and its args to ["mcp"], then run the command again`
-        )
-      );
+      await expect(codexAdapter.enable(ctx, "project")).rejects.toMatchObject({
+        message: `${CODEX_CONFIG}: [mcp_servers.mdmem] holds a value that is not mdmem's, so mdmem will not overwrite it`,
+        hint: 'Remove or rename it, or set its command to "mdmem" and its args to ["mcp"], then run the command again.',
+      });
       expect(existsSync(join(root, CODEX_HOOKS_FILE))).toBe(false);
       expect(await readText(join(root, CODEX_CONFIG))).toBe(toml);
     } finally {
@@ -1113,12 +1114,48 @@ async function editorScript(root: string, command: string): Promise<string> {
   return path;
 }
 
-/** Run `mdmem edit <name>` in `root` with `editor` as $VISUAL. */
-function runEdit(root: string, editor: string, name: string) {
-  return runCliWith(root, ["edit", name], { VISUAL: editor });
+/**
+ * Run `mdmem edit <name>` in `root` with `editor` as $VISUAL, on a terminal as a
+ * person would: stdin is the terminal, stdout and stderr go to files to be read.
+ */
+async function runEdit(root: string, editor: string, name: string) {
+  const out = join(root, "edit.out");
+  const err = join(root, "edit.err");
+  const proc = Bun.spawn(
+    [
+      "sh",
+      "-c",
+      'exec "$@" >"$OUT" 2>"$ERR"',
+      "sh",
+      process.execPath,
+      CLI,
+      "edit",
+      name,
+    ],
+    {
+      cwd: root,
+      env: {
+        ...process.env,
+        HOME: join(root, "home"),
+        CLAUDE_CONFIG_DIR: join(root, "claude-config"),
+        CODEX_HOME: join(root, "codex-home"),
+        VISUAL: editor,
+        OUT: out,
+        ERR: err,
+      },
+      terminal: {},
+    }
+  );
+  await proc.exited;
+  proc.terminal?.close();
+  return {
+    code: proc.exitCode,
+    out: await readFile(out, "utf-8"),
+    err: await readFile(err, "utf-8"),
+  };
 }
 
-const EDIT_KEPT_RE = /your edit is kept at (?<copy>\S+)\n$/u;
+const EDIT_KEPT_RE = /Your edit is kept at (?<copy>\S+)\n$/u;
 
 /** A project with an initialized store, removed after `fn`. */
 async function withCliProject(
@@ -1308,8 +1345,9 @@ describe("cli", () => {
         expect(readIndex.code).toBe(0);
         expect(readIndex.out).toContain("[uses-bun](uses-bun.md)");
 
+        // No agent is wired yet, so mdmem is not set up here.
         const status = run("status");
-        expect(status.code).toBe(0);
+        expect(status.code).toBe(3);
         expect(status.out).toStartWith(
           `Store: home, ${storeDir}\nMemories: 1\nCheck: ✓ no problems\n`
         );
@@ -1321,6 +1359,7 @@ describe("cli", () => {
         );
         expect(settings).toMatchObject({ autoMemoryEnabled: false });
         const enabled = run("status");
+        expect(enabled.code).toBe(0);
         expect(enabled.out).toContain("✓ Claude Code (project)\n");
         expect(enabled.out).toContain(
           "      Claude Code runs the project's hooks only in a folder whose trust dialog you accepted"
@@ -1341,7 +1380,7 @@ describe("cli", () => {
         );
         expect(dup.code).toBe(1);
         expect(dup.err).toBe(
-          'mdmem: a memory named "uses-bun" already exists. Pass --force to overwrite it, or run `mdmem delete uses-bun`.\n'
+          'mdmem: a memory named "uses-bun" already exists\nhint: Pass --force to overwrite it, or run `mdmem delete uses-bun`.\n'
         );
         const forced = run(
           "add",
@@ -1358,7 +1397,7 @@ describe("cli", () => {
         expect(forced.code).toBe(0);
 
         // the no-op editor leaves the memory as it was
-        const edited = run("edit", "uses-bun");
+        const edited = await runEdit(root, "true", "uses-bun");
         expect(edited.code).toBe(0);
         expect(edited.out).toBe("Unchanged uses-bun.md\n");
 
@@ -1439,7 +1478,7 @@ describe("cli", () => {
         expect(keep.out).toBe("Saved keep.md\n");
         expect(keep.err).toBe(brokenWarning);
         const append = await editorScript(root, `printf 'More.\\n' >> "$1"`);
-        const editKeep = runEdit(root, append, "keep");
+        const editKeep = await runEdit(root, append, "keep");
         expect(editKeep.code).toBe(0);
         expect(editKeep.out).toBe("Saved keep.md\n");
         expect(editKeep.err).toBe(brokenWarning);
@@ -1460,7 +1499,7 @@ describe("cli", () => {
       await seedMemories(store, 1);
       const before = await store.view("m-0.md");
       const breaks = await editorScript(root, `echo 'no frontmatter' > "$1"`);
-      const edit = runEdit(root, breaks, "m-0");
+      const edit = await runEdit(root, breaks, "m-0");
       expect(edit.code).toBe(1);
       expect(edit.err).toStartWith(
         "mdmem: m-0.md does not parse: Memory file is missing YAML frontmatter"
@@ -1478,22 +1517,22 @@ describe("cli", () => {
       await seedMemories(store, 1);
       const marker = join(root, "editor-ran");
       const touches = await editorScript(root, `touch "${marker}"`);
-      const index = runEdit(root, touches, "MEMORY.md");
-      expect(index.code).toBe(1);
+      const index = await runEdit(root, touches, "MEMORY.md");
+      expect(index.code).toBe(2);
       expect(index.err).toStartWith(
         'mdmem: Refused "MEMORY.md": that is the index\'s path'
       );
       expect(existsSync(marker)).toBe(false);
 
       const fails = await editorScript(root, `echo 'half' > "$1"; exit 3`);
-      const edit = runEdit(root, fails, "m-0");
+      const edit = await runEdit(root, fails, "m-0");
       expect(edit.code).toBe(1);
       expect(edit.err).toStartWith("mdmem: editor exited with code 3\n");
       const copy = edit.err.match(EDIT_KEPT_RE)?.groups?.copy ?? "";
       expect(await readFile(copy, "utf-8")).toBe("half\n");
       await rm(dirname(copy), { recursive: true, force: true });
 
-      const missing = runEdit(root, "no-such-editor-xyz", "m-0");
+      const missing = await runEdit(root, "no-such-editor-xyz", "m-0");
       expect(missing.code).toBe(1);
       expect(missing.err).toStartWith(
         'mdmem: could not run the editor "no-such-editor-xyz": '
@@ -1510,10 +1549,10 @@ describe("cli", () => {
       await writeFile(join(root, ".mdmem/notes/draft.md"), "hi\n");
       const index = await readFile(join(root, ".mdmem/MEMORY.md"), "utf-8");
       const del = runCli(root, "delete", "notes/draft");
-      expect(del.code).toBe(1);
+      expect(del.code).toBe(2);
       expect(del.out).toBe("");
       expect(del.err).toBe(
-        'mdmem: Refused "notes/draft.md": memories live at the top of the store, and nested files are never indexed or searched; use a path with no directory\n'
+        'mdmem: Refused "notes/draft.md": memories live at the top of the store, and nested files are never indexed or searched\nhint: Use a path with no directory.\n'
       );
       expect(existsSync(join(root, ".mdmem/notes/draft.md"))).toBe(true);
       expect(await readFile(join(root, ".mdmem/MEMORY.md"), "utf-8")).toBe(
@@ -1602,10 +1641,10 @@ describe("cli", () => {
       expect(bob.code).toBe(0);
       expect(bob.out).toBe(runCli(root, "consolidate").out);
       const nope = runCli(root, "consolidate", "--agent", "nope");
-      expect(nope.code).toBe(1);
+      expect(nope.code).toBe(2);
       expect(nope.out).toBe("");
       expect(nope.err).toBe(
-        'mdmem: unknown agent "nope". Known: claude-code, bob, codex\n'
+        'mdmem: unknown agent "nope"\nhint: Name one of the known agents: claude-code, bob, codex.\n'
       );
     });
   });
@@ -1621,11 +1660,11 @@ describe("cli", () => {
     });
   });
 
-  test("mdmem, -h, --help and help print one page under 35 lines: three groups, one line per command, the glossary's words", async () => {
+  test("-h, --help and help print one page under 35 lines: three groups, one line per command, the glossary's words", async () => {
     await withCliProject((root) => {
-      const page = runCli(root);
+      const page = runCli(root, "help");
       expect(page.code).toBe(0);
-      for (const args of [["-h"], ["--help"], ["help"]]) {
+      for (const args of [["-h"], ["--help"]]) {
         expect(runCli(root, ...args).out).toBe(page.out);
       }
       const lines = page.out.trimEnd().split("\n");
@@ -1776,14 +1815,14 @@ describe("cli", () => {
     }
   });
 
-  test("an unknown command, and help of one, exit 1 with a line naming it, the usage line and the footer", async () => {
+  test("an unknown command, and help of one, exit 2 naming it and the help that lists the commands", async () => {
     await withCliProject((root) => {
       for (const args of [["nope"], ["help", "nope"]]) {
         const unknown = runCli(root, ...args);
-        expect(unknown.code).toBe(1);
+        expect(unknown.code).toBe(2);
         expect(unknown.out).toBe("");
         expect(unknown.err).toBe(
-          'mdmem: unknown command "nope"\nUsage: mdmem <command> [options]\nUse mdmem <command> --help for a command\'s arguments and flags.\n'
+          'mdmem: unknown command "nope"\nhint: Run `mdmem --help` for the commands.\n'
         );
       }
     });
@@ -1910,8 +1949,10 @@ describe("cli", () => {
   test("enable --all refuses agent names given with it", async () => {
     await withCliProject((root) => {
       const enable = runCli(root, "enable", "--all", "cursor");
-      expect(enable.code).toBe(1);
-      expect(enable.err).toBe("mdmem: give agent names or --all, not both\n");
+      expect(enable.code).toBe(2);
+      expect(enable.err).toBe(
+        "mdmem: both agent names and --all are given\nhint: Pass agent names or --all, not both.\n"
+      );
     });
   });
 
@@ -1919,9 +1960,9 @@ describe("cli", () => {
     await withCliProject((root) => {
       for (const id of ["agents", "cursor"]) {
         const enable = runCli(root, "enable", id);
-        expect(enable.code).toBe(1);
+        expect(enable.code).toBe(2);
         expect(enable.err).toBe(
-          `mdmem: unknown agent "${id}". Known: claude-code, bob, codex\n`
+          `mdmem: unknown agent "${id}"\nhint: Name one of the known agents: claude-code, bob, codex.\n`
         );
       }
     });
@@ -2054,7 +2095,7 @@ describe("cli", () => {
       );
       expect(enable.code).toBe(1);
       expect(enable.err).toBe(
-        `mdmem: ${MCP_CONFIG}: mcpServers.mdmem holds a value that is not mdmem's, so mdmem will not overwrite it: remove or rename it, or set its command to "mdmem" and its args to ["mcp"], then run the command again\n`
+        `mdmem: ${MCP_CONFIG}: mcpServers.mdmem holds a value that is not mdmem's, so mdmem will not overwrite it\nhint: Remove or rename it, or set its command to "mdmem" and its args to ["mcp"], then run the command again.\n`
       );
       expect(await readText(join(root, MCP_CONFIG))).toBe(mcpText);
       expect(existsSync(join(root, CLAUDE_SETTINGS))).toBe(false);
@@ -2089,9 +2130,9 @@ describe("cli", () => {
         ["enable", "bob", "cursor", "--project"],
         env
       );
-      expect(unknown.code).toBe(1);
+      expect(unknown.code).toBe(2);
       expect(unknown.err).toBe(
-        'mdmem: unknown agent "cursor". Known: claude-code, bob, codex\n'
+        'mdmem: unknown agent "cursor"\nhint: Name one of the known agents: claude-code, bob, codex.\n'
       );
       expect(existsSync(join(root, ".bob"))).toBe(false);
 
@@ -2155,14 +2196,14 @@ describe("cli", () => {
       git(container, "worktree", "add", "-q", worktree, "-b", "wt");
 
       const inBare = runCli(bare, "enable", "bob", "--project");
-      expect(inBare.code).toBe(1);
+      expect(inBare.code).toBe(2);
       expect(inBare.err).toBe(
-        `mdmem: ${bare} is not in a work tree (a bare repository, or the folder holding one), and agents read their files only from a work tree: add a worktree with \`git worktree add <path>\` and run it there\n`
+        `mdmem: ${bare} is not in a work tree (a bare repository, or the folder holding one), and agents read their files only from a work tree\nhint: Add a worktree with \`git worktree add <path>\` and run it there.\n`
       );
       const inContainer = runCli(container, "enable", "bob", "--project");
-      expect(inContainer.code).toBe(1);
+      expect(inContainer.code).toBe(2);
       expect(inContainer.err).toBe(
-        `mdmem: ${container} is not in a work tree (a bare repository, or the folder holding one), and agents read their files only from a work tree: run it in one of the repository's worktrees (\`git worktree list\`): ${worktree}\n`
+        `mdmem: ${container} is not in a work tree (a bare repository, or the folder holding one), and agents read their files only from a work tree\nhint: Run it in one of the repository's worktrees (\`git worktree list\`): ${worktree}\n`
       );
       expect(existsSync(join(bare, ".bob"))).toBe(false);
       expect(existsSync(join(container, ".bob"))).toBe(false);
@@ -4196,13 +4237,15 @@ describe("scopes and store creation", () => {
   test("import refuses an agent other than claude-code, and no agent", async () => {
     await withFreshRepo(({ root, env }) => {
       const other = runCliWith(root, ["import", "codex"], env);
-      expect(other.code).toBe(1);
+      expect(other.code).toBe(2);
       expect(other.err).toBe(
-        'mdmem: mdmem cannot import "codex"\'s memories: only Claude Code keeps memories of its own per project. Run `mdmem import claude-code`.\n'
+        'mdmem: mdmem cannot import "codex"\'s memories: only Claude Code keeps memories of its own per project\nhint: Run `mdmem import claude-code`.\n'
       );
       const none = runCliWith(root, ["import"], env);
-      expect(none.code).toBe(1);
-      expect(none.err).toBe("mdmem: usage: mdmem import claude-code\n");
+      expect(none.code).toBe(2);
+      expect(none.err).toBe(
+        "mdmem: mdmem import needs the agent to import from\nhint: Run `mdmem import claude-code`.\n"
+      );
     });
   });
 
@@ -4210,9 +4253,9 @@ describe("scopes and store creation", () => {
     await withFreshRepo(async ({ root, home, env }) => {
       const dir = join(home, ".mdmem", projectKey(root));
       const read = runCliWith(root, ["read", "MEMORY.md"], env);
-      expect(read.code).toBe(1);
+      expect(read.code).toBe(3);
       expect(read.err).toBe(
-        `mdmem: No store for this project yet: the first memory write (memory_write, \`mdmem add\`) creates the home store ${dir}\n`
+        `mdmem: No store for this project yet\nhint: Save a memory with memory_write or \`mdmem add\`: the first write creates the home store ${dir}.\n`
       );
       // Listing and searching a store not created yet find no memories and create nothing.
       const list = runCliWith(root, ["list"], env);
@@ -4381,7 +4424,7 @@ describe("scopes and store creation", () => {
         ],
         env
       );
-      expect(refused.code).toBe(1);
+      expect(refused.code).toBe(2);
       const dir = join(home, ".mdmem", projectKey(root));
       expect(existsSync(dir)).toBe(false);
 
@@ -4536,9 +4579,9 @@ describe("scopes and store creation", () => {
       const before = await Promise.all(userFiles.map(readText));
       for (const mode of ["enable", "disable"]) {
         const refused = runCliWith(home, [mode, ...agents, "--project"], env);
-        expect(refused.code).toBe(1);
+        expect(refused.code).toBe(2);
         expect(refused.err).toBe(
-          `mdmem: ${home} is your home directory. There Claude Code's and Codex's project files are, by default, their user-wide files, which the global scope already wires. Run \`mdmem ${mode}\` without --project.\n`
+          `mdmem: ${home} is your home directory. There Claude Code's and Codex's project files are, by default, their user-wide files, which the global scope already wires\nhint: Run \`mdmem ${mode}\` without --project.\n`
         );
       }
       expect(await Promise.all(userFiles.map(readText))).toEqual(before);
@@ -4860,12 +4903,12 @@ describe("placements", () => {
       const toLocal = runCliWith(root, ["store", "local"], env);
       expect(toLocal.code).toBe(1);
       expect(toLocal.err).toBe(
-        `mdmem: the local store ${local} already holds memories, and so does the home store ${homeStore}: fold the home store into the local one with \`mdmem consolidate --from ${homeStore}\`, then run this again\n`
+        `mdmem: the local store ${local} already holds memories, and so does the home store ${homeStore}\nhint: Fold the home store into the local one with \`mdmem consolidate --from ${homeStore}\`, then run this again.\n`
       );
       const toHome = runCliWith(root, ["store", "home"], env);
       expect(toHome.code).toBe(1);
       expect(toHome.err).toBe(
-        `mdmem: the home store ${homeStore} already holds memories, and so does the local store ${local}: fold the home store into the local one with \`mdmem consolidate --from ${homeStore}\`, then run this again\n`
+        `mdmem: the home store ${homeStore} already holds memories, and so does the local store ${local}\nhint: Fold the home store into the local one with \`mdmem consolidate --from ${homeStore}\`, then run this again.\n`
       );
       expect(existsSync(join(local, "a.md"))).toBe(true);
       expect(existsSync(join(homeStore, "b.md"))).toBe(true);
@@ -4884,7 +4927,7 @@ describe("placements", () => {
         ["consolidate", "--from", join(root, "nope")],
         env
       );
-      expect(missing.code).toBe(1);
+      expect(missing.code).toBe(3);
       expect(missing.err).toStartWith(
         `mdmem: ${join(root, "nope")} is not a directory`
       );
@@ -4899,7 +4942,7 @@ describe("placements", () => {
       const link = join(root, "link");
       await symlink(local, link);
       const result = runCliWith(root, ["consolidate", "--from", "link"], env);
-      expect(result.code).toBe(1);
+      expect(result.code).toBe(2);
       expect(result.err).toStartWith(`mdmem: ${link} is this project's store`);
     });
   });
@@ -4964,7 +5007,7 @@ describe("placements", () => {
       const refused = runCliWith(bare, ["store", "local"], env);
       expect(refused.code).toBe(1);
       expect(refused.err).toBe(
-        `mdmem: ${join(bare, ".mdmem")} would sit inside the repository's git directory ${bare}, which no work tree holds, so it could never be committed: the project keeps its home store ${join(tmp, "home", ".mdmem", projectKey(bare))}\n`
+        `mdmem: ${join(bare, ".mdmem")} would sit inside the repository's git directory ${bare}, which no work tree holds, so it could never be committed\nhint: Keep the home store ${join(tmp, "home", ".mdmem", projectKey(bare))}, or run \`mdmem store local\` in a work tree.\n`
       );
       expect(existsSync(join(bare, ".mdmem"))).toBe(false);
       // a worktree of x.git is keyed by x.git too, so its local store would sit there as well
@@ -4979,7 +5022,7 @@ describe("placements", () => {
       await mkdir(join(bare, ".mdmem"));
       expect(runCliWith(bare, ["store", "local"], env)).toMatchObject({
         code: 1,
-        err: `mdmem: the local store ${join(bare, ".mdmem")} sits inside the repository's git directory ${bare}, which no work tree holds, so it can never be committed: move it with \`mdmem store home\`\n`,
+        err: `mdmem: the local store ${join(bare, ".mdmem")} sits inside the repository's git directory ${bare}, which no work tree holds, so it can never be committed\nhint: Move it with \`mdmem store home\`.\n`,
       });
       await rm(join(bare, ".mdmem"), { recursive: true });
 
@@ -5017,9 +5060,10 @@ describe("placements", () => {
           "",
         ].join("\n")
       );
-      expect(runCliWith(tmp, ["store", "nope"], env).err).toBe(
-        'mdmem: unknown store action "nope" (usage: mdmem store [local | home | list])\n'
-      );
+      expect(runCliWith(tmp, ["store", "nope"], env)).toMatchObject({
+        code: 2,
+        err: 'mdmem: unknown store action "nope"\nhint: Run `mdmem store` with no argument or with one of: local, home, list.\n',
+      });
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }

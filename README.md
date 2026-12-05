@@ -78,7 +78,8 @@ that directory and your teammates get the memories with the code. See
 ## When it does not work
 
 Run `mdmem status` in the project. It shows the store and each agent's wiring,
-and each warning says how to fix what it reports. If an agent still has no
+and each warning says how to fix what it reports. It exits 3 when no agent is
+wired here, in either scope. If an agent still has no
 memory, see [Troubleshooting](docs/troubleshooting.md).
 
 ## More

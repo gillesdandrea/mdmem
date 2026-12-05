@@ -20,7 +20,7 @@ import {
   projectOf,
   rootOf,
   scopeStatus,
-  unreadableRefusal,
+  unreadableWarning,
   wiredProject,
 } from "./adapter.ts";
 import type {
@@ -388,7 +388,7 @@ export const codexAdapter: AdapterFor<typeof ID> = {
           ...projectUnreadable,
           ...(userKnown ? userUnreadable : []),
         ],
-        warnings: userKnown ? [] : userUnreadable.map(unreadableRefusal),
+        warnings: userKnown ? [] : userUnreadable.map(unreadableWarning),
       },
       (enabled) => ({
         problems: scopes

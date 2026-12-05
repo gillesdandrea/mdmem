@@ -41,7 +41,7 @@ import type {
   WriteResult,
 } from "../core/operations.ts";
 import { getConsolidatePrompt } from "../core/protocol.ts";
-import { RefusalError } from "../core/refusal.ts";
+import { RefusalError, refusalText } from "../core/refusal.ts";
 import {
   locateStore,
   NEW_FILE_VERSION,
@@ -214,7 +214,11 @@ function writtenContent(path: string, memory: WrittenMemory): string {
     const given = MEMORY_FIELDS.filter((field) => memory[field] !== undefined);
     if (given.length > 0) {
       throw new RefusalError(
-        `Refused "${path}": the call passes both content and ${andList(given)}. Pass either the memory's fields or content, not both.`
+        `Refused "${path}": the call passes both content and ${andList(given)}`,
+        {
+          code: "usage",
+          hint: "Pass either the memory's fields or content, not both.",
+        }
       );
     }
     return memory.content;
@@ -232,7 +236,11 @@ function writtenContent(path: string, memory: WrittenMemory): string {
     (field) => memory[field] === undefined
   );
   throw new RefusalError(
-    `Refused "${path}": ${andList(missing)} ${missing.length === 1 ? "is" : "are"} missing. Pass description, type and body, or the whole document as content.`
+    `Refused "${path}": ${andList(missing)} ${missing.length === 1 ? "is" : "are"} missing`,
+    {
+      code: "usage",
+      hint: "Pass description, type and body, or the whole document as content.",
+    }
   );
 }
 
@@ -341,7 +349,7 @@ async function asResult(
       return conflictResult(error);
     }
     if (error instanceof RefusalError) {
-      return errorText(error.message);
+      return errorText(refusalText(error));
     }
     // Anything else, such as a file the store cannot read, is still a result, never a crash.
     return errorText(messageOf(error));
@@ -630,7 +638,7 @@ export async function startMcpServer(): Promise<void> {
     ({ agent, from }): GetPromptResult => {
       const adapter = agent === undefined ? undefined : getAdapter(agent);
       if (agent !== undefined && adapter === undefined) {
-        throw new Error(unknownAgent(agent));
+        throw new Error(refusalText(unknownAgent(agent)));
       }
       const store = resolveStore();
       const fromDir =

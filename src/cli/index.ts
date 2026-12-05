@@ -4,7 +4,6 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { text } from "node:stream/consumers";
-import { parseArgs } from "node:util";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { GLOBAL_HOOK_FLAG } from "../adapters/adapter.ts";
@@ -35,6 +34,8 @@ import {
 } from "../adapters/report.ts";
 import type { StoreCreation } from "../adapters/report.ts";
 import { checkSummary, reindex } from "../core/check.ts";
+import { exitCode } from "../core/exit-codes.ts";
+import type { ExitSlug } from "../core/exit-codes.ts";
 import { rootIsGitDir } from "../core/git.ts";
 import { runHook, stdinPayload } from "../core/hook.ts";
 import {
@@ -79,7 +80,8 @@ import {
   VersionConflictError,
 } from "../core/store.ts";
 import { messageOf } from "../core/text.ts";
-import { commandHelp, topLevelHelp, unknownCommandHelp } from "./help.ts";
+import { commandHelp, commandNames, topLevelHelp } from "./help.ts";
+import { didYouMean, parseCommand, usage } from "./parse.ts";
 
 /** Everything on stdin, once it closes: a memory's body or a hook's payload piped in. */
 const readStdin = (): Promise<string> => text(process.stdin);
@@ -110,8 +112,12 @@ function wrap(sentence: string, indent = ""): string[] {
   return line === "" ? lines : [...lines, indent + line];
 }
 
-function warn(msg: string): void {
+/** A warning on stderr, then its fix on a `hint:` line when it has one. */
+function warn(msg: string, hint?: string): void {
   process.stderr.write(`mdmem: warning: ${msg}\n`);
+  if (hint !== undefined) {
+    process.stderr.write(`hint: ${hint}\n`);
+  }
 }
 
 /** The write landed, so say so; its warnings (a broken memory, a stale or full index) are not failures. */
@@ -122,9 +128,12 @@ function reportWrite(verb: string, { file, warnings }: WriteResult): void {
   }
 }
 
-function die(msg: string): never {
-  process.stderr.write(`mdmem: ${msg}\n`);
-  process.exit(1);
+/** End the command on a refusal, which `main` prints with its hint and turns into the exit status of `code`. */
+function die(
+  message: string,
+  { code = "refused", hint }: { code?: ExitSlug; hint?: string } = {}
+): never {
+  throw new RefusalError(message, { code, hint });
 }
 
 /** The project's store; without one, the refusal reaches `main`, which prints it. */
@@ -149,23 +158,33 @@ function isMemoryType(value: string | undefined): value is MemoryType {
 }
 
 async function cmdAdd(args: string[]): Promise<void> {
-  const { values } = parseArgs({
-    args,
-    options: {
-      type: { type: "string" },
-      name: { type: "string" },
-      description: { type: "string" },
-      body: { type: "string" },
-      force: { type: "boolean" },
-    },
-    allowPositionals: false,
+  const { values } = parseCommand("add", args, {
+    type: { type: "string" },
+    name: { type: "string" },
+    description: { type: "string" },
+    body: { type: "string" },
+    force: { type: "boolean" },
   });
   if (!isMemoryType(values.type)) {
-    die(`--type must be one of: ${MEMORY_TYPES.join(", ")}`);
+    throw usage(
+      values.type === undefined
+        ? "--type is missing"
+        : `--type ${values.type} is not a memory type`,
+      `Pass --type with one of: ${MEMORY_TYPES.join(", ")}.`
+    );
   }
   const name =
-    values.name ?? die("--name is required (kebab-case or snake_case)");
-  const description = values.description ?? die("--description is required");
+    values.name ??
+    die("--name is missing", {
+      code: "usage",
+      hint: "Pass --name with a name in kebab-case or snake_case.",
+    });
+  const description =
+    values.description ??
+    die("--description is missing", {
+      code: "usage",
+      hint: "Pass --description with the line an agent reads to decide what to recall.",
+    });
   let { body } = values;
   if (body === undefined) {
     body = process.stdin.isTTY ? "" : await readStdin();
@@ -184,18 +203,47 @@ async function cmdAdd(args: string[]): Promise<void> {
   } catch (error) {
     // Without --force the write insists on a new file; with it, a conflict means the memory changed mid-write.
     if (error instanceof VersionConflictError) {
-      die(
-        force
-          ? `the memory "${name}" changed while it was saved, so it was not overwritten. Run the command again to overwrite the new version.`
-          : `a memory named "${name}" already exists. Pass --force to overwrite it, or run \`mdmem delete ${name}\`.`
-      );
+      if (force) {
+        die(
+          `the memory "${name}" changed while it was saved, so it was not overwritten`,
+          {
+            code: "conflict",
+            hint: "Run the command again to overwrite the new version.",
+          }
+        );
+      }
+      die(`a memory named "${name}" already exists`, {
+        hint: `Pass --force to overwrite it, or run \`mdmem delete ${name}\`.`,
+      });
     }
     throw error;
   }
   reportWrite("Saved", result);
 }
 
-async function cmdReindex(): Promise<void> {
+/** The one positional of `read`, `edit` and `delete`: a memory's name. */
+function memoryName(command: string, args: string[]): string {
+  const { positionals } = parseCommand(
+    command,
+    args,
+    {},
+    {
+      min: 1,
+      max: 1,
+      needs: "a memory's name",
+      form: `mdmem ${command} <name>`,
+    }
+  );
+  return positionals[0] ?? "";
+}
+
+/** Parse the arguments of a command that takes no option and no argument. */
+function noArguments(command: string, args: string[]): void {
+  parseCommand(command, args, {});
+}
+
+async function cmdReindex(args: string[]): Promise<void> {
+  noArguments("reindex", args);
   const store = resolveStore();
   const warnings = await reindex(store);
   print("Updated MEMORY.md");
@@ -205,7 +253,8 @@ async function cmdReindex(): Promise<void> {
 }
 
 /** A project with no store yet has no memories: listing it says so, and creates nothing. */
-async function cmdList(): Promise<void> {
+async function cmdList(args: string[]): Promise<void> {
+  noArguments("list", args);
   const location = locateStore(process.cwd());
   if (!location.exists) {
     print(
@@ -217,10 +266,7 @@ async function cmdList(): Promise<void> {
 }
 
 async function cmdRead(args: string[]): Promise<void> {
-  const [name] = args;
-  if (!name) {
-    die("usage: mdmem read <name>");
-  }
+  const name = memoryName("read", args);
   const store = resolveStore();
   const { content } = await readDocument(store, memoryFileFor(name));
   print(content);
@@ -248,17 +294,20 @@ function runEditor(
   return { exitCode: proc.status };
 }
 
-/** End `mdmem edit` on `reason`, printing where the edited copy is kept so the edit is not lost. */
-function dieKeepingCopy(reason: string, copy: string): never {
-  process.stderr.write(`mdmem: ${reason}\n`);
-  die(`your edit is kept at ${copy}`);
+/** End `mdmem edit` on `error`, its hint naming where the edited copy is kept so the edit is not lost. */
+function dieKeepingCopy(error: unknown, copy: string): never {
+  const kept = `Your edit is kept at ${copy}`;
+  if (error instanceof RefusalError) {
+    throw new RefusalError(error.message, {
+      code: error.code,
+      hint: error.hint === undefined ? kept : `${error.hint} ${kept}`,
+    });
+  }
+  die(messageOf(error), { code: "failed", hint: kept });
 }
 
 async function cmdEdit(args: string[]): Promise<void> {
-  const [name] = args;
-  if (!name) {
-    die("usage: mdmem edit <name>");
-  }
+  const name = memoryName("edit", args);
   const store = resolveStore();
   const file = memoryFileFor(name);
   // Refuse a path no edit could be saved to (such as the index) before opening an editor on it.
@@ -266,20 +315,31 @@ async function cmdEdit(args: string[]): Promise<void> {
   const { content, version } = await readDocument(store, file);
   const editor = process.env.VISUAL ?? process.env.EDITOR;
   if (!editor) {
-    // no $EDITOR — print the path so it can be opened by hand
+    // No editor to open: the path on stdout, for a script or a person to open it by hand.
     print(join(store.root, file));
+    warn(
+      "no $VISUAL or $EDITOR is set, so mdmem printed the memory's path",
+      "Edit the file by hand, then run `mdmem reindex`."
+    );
     return;
+  }
+  // An editor needs a terminal to read keys from; without one it would hang or fail (rule A4).
+  if (process.stdin.isTTY !== true) {
+    throw usage(
+      "mdmem edit opens an editor, which needs a terminal, and stdin is not one",
+      "Run `mdmem add --force` with the memory's fields to overwrite it without an editor."
+    );
   }
   // Edit a copy, named <file> so the editor stays in Markdown mode, then write it back under the version read.
   const copyDir = await mkdtemp(join(tmpdir(), "mdmem-"));
   const copy = join(copyDir, basename(file));
   await writeFile(copy, content, "utf-8");
-  const { exitCode, failure } = runEditor(editor, copy);
+  const { exitCode: editorStatus, failure } = runEditor(editor, copy);
   if (failure !== undefined) {
-    dieKeepingCopy(failure, copy);
+    dieKeepingCopy(new Error(failure), copy);
   }
-  if (exitCode !== 0) {
-    dieKeepingCopy(`editor exited with code ${exitCode}`, copy);
+  if (editorStatus !== 0) {
+    dieKeepingCopy(new Error(`editor exited with code ${editorStatus}`), copy);
   }
   let edited: string;
   try {
@@ -287,7 +347,9 @@ async function cmdEdit(args: string[]): Promise<void> {
   } catch (error) {
     // The editor removed the copy: there is no edit left to keep.
     await rm(copyDir, { recursive: true, force: true });
-    die(`could not read the edited copy: ${messageOf(error)}`);
+    die(`could not read the edited copy: ${messageOf(error)}`, {
+      code: "failed",
+    });
   }
   if (edited === content) {
     await rm(copyDir, { recursive: true, force: true });
@@ -299,43 +361,55 @@ async function cmdEdit(args: string[]): Promise<void> {
     result = await writeDocument(store, file, edited, version);
   } catch (error) {
     // The store is untouched; keep the copy so the edit is not lost.
-    dieKeepingCopy(messageOf(error), copy);
+    dieKeepingCopy(error, copy);
   }
   await rm(copyDir, { recursive: true, force: true });
   reportWrite("Saved", result);
 }
 
 async function cmdDelete(args: string[]): Promise<void> {
-  const [name] = args;
-  if (!name) {
-    die("usage: mdmem delete <name>");
-  }
+  const name = memoryName("delete", args);
   const store = resolveStore();
   let result: WriteResult | null;
   try {
     result = await removeMemory(store, name);
   } catch (error) {
     if (error instanceof VersionConflictError) {
-      die(
-        error.current === undefined
-          ? `no memory "${name}" (looked for ${memoryFileFor(name)}): it was deleted while this command ran`
-          : `the memory "${name}" changed while it was deleted, so it was kept. Run the command again to delete the new version.`
-      );
+      if (error.current === undefined) {
+        die(
+          `no memory "${name}" (looked for ${memoryFileFor(name)}): it was deleted while this command ran`,
+          { code: "not-found" }
+        );
+      }
+      die(`the memory "${name}" changed while it was deleted, so it was kept`, {
+        code: "conflict",
+        hint: "Run the command again to delete the new version.",
+      });
     }
     throw error;
   }
   if (!result) {
-    die(`no memory "${name}" (looked for ${memoryFileFor(name)})`);
+    die(`no memory "${name}" (looked for ${memoryFileFor(name)})`, {
+      code: "not-found",
+      hint: "Run `mdmem list` for the memories' names.",
+    });
   }
   reportWrite("Deleted", result);
 }
 
 async function cmdSearch(args: string[]): Promise<void> {
-  // A leading `--` lets the query be -h or --help, which main otherwise takes as asking for help.
+  // `--` lets the query be -h or --help, which main otherwise takes as asking for help.
   // Every argument is a word of the query, so an unquoted query of several words searches them all.
-  const query = (args[0] === "--" ? args.slice(1) : args).join(" ").trim();
+  const needs = {
+    min: 1,
+    max: Number.POSITIVE_INFINITY,
+    needs: "some words to search for",
+    form: "mdmem search <word>...",
+  };
+  const { positionals } = parseCommand("search", args, {}, needs);
+  const query = positionals.join(" ").trim();
   if (!query) {
-    die("usage: mdmem search <word>...");
+    throw usage(`mdmem search needs ${needs.needs}`, `Run \`${needs.form}\`.`);
   }
   // With no store yet, the store the first save creates holds nothing to find.
   const store = storeAt(locateStore(process.cwd()));
@@ -369,16 +443,26 @@ function resolveTargets(
 ): Targets {
   if (!values.all) {
     if (positionals.length === 0) {
-      die(`specify agent(s) or --all. Known: ${adapterIds().join(", ")}`);
+      throw usage(
+        "no agent is named and --all is not given",
+        `Name agents (${adapterIds().join(", ")}), or pass --all.`
+      );
     }
     // A name given twice is wired once: every plan reads the files as they are now.
-    const adapters = [...new Set(positionals)].map(
-      (id) => getAdapter(id) ?? die(unknownAgent(id))
-    );
+    const adapters = [...new Set(positionals)].map((id) => {
+      const adapter = getAdapter(id);
+      if (adapter === undefined) {
+        throw unknownAgent(id);
+      }
+      return adapter;
+    });
     return { adapters };
   }
   if (positionals.length > 0) {
-    die("give agent names or --all, not both");
+    throw usage(
+      "both agent names and --all are given",
+      "Pass agent names or --all, not both."
+    );
   }
   const { found, notFound } = findAdapters({
     env: process.env,
@@ -422,14 +506,12 @@ async function cmdWiring(
   args: string[],
   mode: "enable" | "disable"
 ): Promise<void> {
-  const { values, positionals } = parseArgs({
+  const { values, positionals } = parseCommand(
+    mode,
     args,
-    options: {
-      all: { type: "boolean" },
-      project: { type: "boolean" },
-    },
-    allowPositionals: true,
-  });
+    { all: { type: "boolean" }, project: { type: "boolean" } },
+    { min: 0, max: Number.POSITIVE_INFINITY }
+  );
   const scope: Scope = values.project ? "project" : "global";
   const { adapters, notice } = resolveTargets(values, positionals, mode);
   const cwd = process.cwd();
@@ -496,7 +578,8 @@ function printAgent(status: AgentStatus): void {
   }
 }
 
-async function cmdStatus(): Promise<void> {
+async function cmdStatus(args: string[]): Promise<void> {
+  noArguments("status", args);
   const status = await projectStatus(locateContext(process.cwd()));
   const { store } = status;
   if (store?.exists === true) {
@@ -523,26 +606,31 @@ async function cmdStatus(): Promise<void> {
   for (const problem of status.wiringProblems) {
     warn(problem);
   }
+  // Set up here means some agent is wired, in either scope (rule F5): a store alone is read by no agent.
+  if (!status.agents.some(({ enabled }) => enabled)) {
+    process.exitCode = exitCode("not-set-up");
+  }
 }
 
-async function cmdDoctor(): Promise<void> {
+async function cmdDoctor(args: string[]): Promise<void> {
+  noArguments("doctor", args);
   const check = await checkProject(locateContext(process.cwd()));
   print(formatProjectCheck(check));
   if (check.problems.length > 0) {
-    process.exit(1);
+    process.exitCode = exitCode("problems");
   }
 }
 
 function cmdConsolidate(args: string[]): void {
-  const { values } = parseArgs({
-    args,
-    options: { agent: { type: "string" }, from: { type: "string" } },
-    allowPositionals: false,
+  const { values } = parseCommand("consolidate", args, {
+    agent: { type: "string" },
+    from: { type: "string" },
   });
   const adapter =
-    values.agent === undefined
-      ? undefined
-      : (getAdapter(values.agent) ?? die(unknownAgent(values.agent)));
+    values.agent === undefined ? undefined : getAdapter(values.agent);
+  if (values.agent !== undefined && adapter === undefined) {
+    throw unknownAgent(values.agent);
+  }
   const store = resolveStore();
   const from =
     values.from === undefined
@@ -556,7 +644,7 @@ function cmdConsolidate(args: string[]): void {
   process.stdout.write(getConsolidatePrompt(store.root, history, from));
 }
 
-const STORE_USAGE = "usage: mdmem store [local | home | list]";
+const STORE_ACTIONS = ["local", "home", "list"];
 
 function otherPlacement(placement: Placement): Placement {
   return placement === "local" ? "home" : "local";
@@ -589,15 +677,23 @@ async function moveStore(to: Placement): Promise<void> {
       : [location.local, location.home];
   if (to === "local" && realDir(location.local) === realDir(homeStoresDir())) {
     die(
-      `${location.local} holds the home stores, so the home directory's project keeps its home store ${location.home}: run \`mdmem store local\` in a project`
+      `${location.local} holds the home stores, so the home directory's project keeps its home store ${location.home}`,
+      { hint: "Run `mdmem store local` in a project." }
     );
   }
   if (to === "local" && rootIsGitDir(cwd)) {
     const localExists = location.exists && location.placement === "local";
+    if (localExists) {
+      die(
+        `the local store ${location.local} sits inside the repository's git directory ${location.root}, which no work tree holds, so it can never be committed`,
+        { hint: "Move it with `mdmem store home`." }
+      );
+    }
     die(
-      localExists
-        ? `the local store ${location.local} sits inside the repository's git directory ${location.root}, which no work tree holds, so it can never be committed: move it with \`mdmem store home\``
-        : `${location.local} would sit inside the repository's git directory ${location.root}, which no work tree holds, so it could never be committed: the project keeps its home store ${location.home}`
+      `${location.local} would sit inside the repository's git directory ${location.root}, which no work tree holds, so it could never be committed`,
+      {
+        hint: `Keep the home store ${location.home}, or run \`mdmem store local\` in a work tree.`,
+      }
     );
   }
   const fromExists = location.exists && location.placement !== to;
@@ -622,7 +718,10 @@ async function moveStore(to: Placement): Promise<void> {
   ]);
   if (destCount > 0 && fromCount > 0) {
     die(
-      `the ${to} store ${dest} already holds memories, and so does the ${otherPlacement(to)} store ${from}: fold the home store into the local one with \`mdmem consolidate --from ${location.home}\`, then run this again`
+      `the ${to} store ${dest} already holds memories, and so does the ${otherPlacement(to)} store ${from}`,
+      {
+        hint: `Fold the home store into the local one with \`mdmem consolidate --from ${location.home}\`, then run this again.`,
+      }
     );
   }
   if (destCount > 0 && to === "local") {
@@ -633,7 +732,8 @@ async function moveStore(to: Placement): Promise<void> {
   }
   if (destCount > 0) {
     die(
-      `the home store ${dest} already holds memories, and the local store ${from}, which agents use while it exists, holds none: delete ${from} to use the home store`
+      `the home store ${dest} already holds memories, and the local store ${from}, which agents use while it exists, holds none`,
+      { hint: `Delete ${from} to use the home store.` }
     );
   }
   await moveStoreDir(from, dest);
@@ -661,8 +761,6 @@ async function listStores(): Promise<void> {
   }
 }
 
-const IMPORT_USAGE = "usage: mdmem import claude-code";
-
 /** The one agent whose memories mdmem imports: the only one that keeps its own per project. */
 const IMPORTED_AGENT = "claude-code";
 
@@ -673,13 +771,23 @@ const IMPORTED_AGENT = "claude-code";
  * wins, and a memory deleted from the store since is copied back and listed.
  */
 async function cmdImport(args: string[]): Promise<void> {
-  const [agent, ...extra] = args;
-  if (agent === undefined || extra.length > 0) {
-    die(IMPORT_USAGE);
-  }
+  const {
+    positionals: [agent],
+  } = parseCommand(
+    "import",
+    args,
+    {},
+    {
+      min: 1,
+      max: 1,
+      needs: "the agent to import from",
+      form: `mdmem import ${IMPORTED_AGENT}`,
+    }
+  );
   if (agent !== IMPORTED_AGENT) {
-    die(
-      `mdmem cannot import ${JSON.stringify(agent)}'s memories: only Claude Code keeps memories of its own per project. Run \`mdmem import claude-code\`.`
+    throw usage(
+      `mdmem cannot import ${JSON.stringify(agent)}'s memories: only Claude Code keeps memories of its own per project`,
+      `Run \`mdmem import ${IMPORTED_AGENT}\`.`
     );
   }
   const cwd = process.cwd();
@@ -714,10 +822,9 @@ async function cmdImport(args: string[]): Promise<void> {
 }
 
 async function cmdStore(args: string[]): Promise<void> {
-  const [action, ...extra] = args;
-  if (extra.length > 0) {
-    die(STORE_USAGE);
-  }
+  const {
+    positionals: [action],
+  } = parseCommand("store", args, {}, { min: 0, max: 1 });
   if (action === undefined) {
     print(locationLine(locateStore(process.cwd())));
     return;
@@ -730,7 +837,10 @@ async function cmdStore(args: string[]): Promise<void> {
     await listStores();
     return;
   }
-  die(`unknown store action "${action}" (${STORE_USAGE})`);
+  throw usage(
+    `unknown store action "${action}"`,
+    `${didYouMean(action, STORE_ACTIONS)}Run \`mdmem store\` with no argument or with one of: ${STORE_ACTIONS.join(", ")}.`
+  );
 }
 
 /** Run by an agent's hooks, never by hand; it always exits 0. */
@@ -765,17 +875,20 @@ async function cmdHook(args: string[]): Promise<void> {
   }
 }
 
-function cmdPath(): void {
+function cmdPath(args: string[]): void {
+  noArguments("path", args);
   const store = resolveStore();
   print(store.root);
 }
 
 /** The version package.json declares, the one the MCP server reports too. */
-function cmdVersion(): void {
+function cmdVersion(args: string[]): void {
+  noArguments("version", args);
   print(`mdmem ${packageJson.version}`);
 }
 
-const runMcp = async (): Promise<void> => {
+const runMcp = async (args: string[]): Promise<void> => {
+  noArguments("mcp", args);
   // Dynamic import so normal CLI commands never pay the MCP SDK load cost.
   const { startMcpServer } = await import("../mcp/server.ts");
   await startMcpServer();
@@ -785,26 +898,26 @@ const HELP_FLAGS: ReadonlySet<string> = new Set(["--help", "-h"]);
 
 const COMMANDS: Record<string, (args: string[]) => Promise<void> | void> = {
   add: (args) => cmdAdd(args),
-  list: () => cmdList(),
+  list: (args) => cmdList(args),
   read: (args) => cmdRead(args),
   edit: (args) => cmdEdit(args),
   delete: (args) => cmdDelete(args),
   rm: (args) => cmdDelete(args),
   search: (args) => cmdSearch(args),
-  reindex: () => cmdReindex(),
-  doctor: () => cmdDoctor(),
-  check: () => cmdDoctor(),
+  reindex: (args) => cmdReindex(args),
+  doctor: (args) => cmdDoctor(args),
+  check: (args) => cmdDoctor(args),
   consolidate: (args) => cmdConsolidate(args),
   enable: (args) => cmdWiring(args, "enable"),
   disable: (args) => cmdWiring(args, "disable"),
-  status: () => cmdStatus(),
+  status: (args) => cmdStatus(args),
   store: (args) => cmdStore(args),
   import: (args) => cmdImport(args),
-  path: () => cmdPath(),
-  version: () => cmdVersion(),
-  "--version": () => cmdVersion(),
-  "-v": () => cmdVersion(),
-  "-V": () => cmdVersion(),
+  path: (args) => cmdPath(args),
+  version: (args) => cmdVersion(args),
+  "--version": (args) => cmdVersion(args),
+  "-v": (args) => cmdVersion(args),
+  "-V": (args) => cmdVersion(args),
   mcp: runMcp,
   hook: (args) => cmdHook(args),
 };
@@ -816,9 +929,44 @@ function asksForHelp(args: readonly string[]): boolean {
   return options.some((arg) => HELP_FLAGS.has(arg));
 }
 
-async function main(): Promise<void> {
-  const [first, ...rest] = process.argv.slice(2);
-  // `mdmem help <command>` is `mdmem <command> --help`; bare, it is the top-level page.
+/** Whether `args` ask for JSON, before any `--`: an error is then printed as JSON, even a usage error (rule D2). */
+function asksForJson(args: readonly string[]): boolean {
+  const end = args.indexOf("--");
+  return (end === -1 ? args : args.slice(0, end)).includes("--json");
+}
+
+/**
+ * Print `error` on stderr and set the exit status from its slug (rules D1 to D4).
+ * As text, the cause after `mdmem: `, then the fix on a `hint:` line; with --json,
+ * one JSON line. An error that is not a refusal is `failed`: its message, never
+ * a stack trace.
+ */
+function fail(error: unknown, json: boolean): void {
+  const refusal =
+    error instanceof RefusalError
+      ? error
+      : new RefusalError(messageOf(error), { code: "failed" });
+  const { code, message, hint } = refusal;
+  process.stderr.write(
+    json
+      ? `${JSON.stringify({ schema: "mdmem.error/1", error: { code, message, hint: hint ?? null } })}\n`
+      : `mdmem: ${message}\n${hint === undefined ? "" : `hint: ${hint}\n`}`
+  );
+  process.exitCode = exitCode(code);
+}
+
+async function run(argv: string[]): Promise<void> {
+  // --json may come before the command too: it moves after it, where the command's own options are.
+  const leading = argv.findIndex((arg) => arg !== "--json");
+  const [first, ...rest] =
+    leading === -1 ? [] : [...argv.slice(leading), ...argv.slice(0, leading)];
+  // Bare, mdmem prints its page on stderr and exits 2: a script that ran it with no argument did nothing (rule A6).
+  if (first === undefined) {
+    process.stderr.write(`${topLevelHelp()}\n`);
+    process.exitCode = exitCode("usage");
+    return;
+  }
+  // `mdmem help <command>` is `mdmem <command> --help`; alone, it is the top-level page.
   const named = first === "help" ? rest[0] : first;
   if (named === undefined || named === "help" || HELP_FLAGS.has(named)) {
     print(topLevelHelp());
@@ -827,8 +975,10 @@ async function main(): Promise<void> {
   const args = first === "help" ? ["--help"] : rest;
   const handler = COMMANDS[named];
   if (!handler) {
-    process.stderr.write(`${unknownCommandHelp(named)}\n`);
-    process.exit(1);
+    throw usage(
+      `unknown command "${named}"`,
+      `${didYouMean(named, commandNames())}Run \`mdmem --help\` for the commands.`
+    );
   }
   // Help is taken before any option parsing, so no parser's wording reaches the user.
   const page = asksForHelp(args) ? commandHelp(named) : undefined;
@@ -836,15 +986,16 @@ async function main(): Promise<void> {
     print(page);
     return;
   }
+  await handler(args);
+}
+
+async function main(): Promise<void> {
+  const argv = process.argv.slice(2);
   try {
-    await handler(args);
+    await run(argv);
   } catch (error) {
-    // A refusal (ADR 0002) ends as its one line, which says what to do next.
-    if (error instanceof RefusalError) {
-      die(error.message);
-    }
-    // Anything else, such as a broken memory met while reading the store, also ends as one line, not a stack trace.
-    die(messageOf(error));
+    // A refusal (ADR 0002) or any other error, such as a broken memory met while reading the store, ends here.
+    fail(error, asksForJson(argv));
   }
 }
 

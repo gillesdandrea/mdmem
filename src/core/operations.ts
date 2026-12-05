@@ -65,9 +65,18 @@ import { messageOf } from "./text.ts";
  * creates the home store (ADR 0005).
  */
 export function noStoreRefusal(location: StoreLocation): RefusalError {
-  return new RefusalError(
-    `No store for this project yet: the first memory write (memory_write, \`mdmem add\`) creates the home store ${location.home}`
-  );
+  return new RefusalError("No store for this project yet", {
+    code: "not-found",
+    hint: `Save a memory with memory_write or \`mdmem add\`: the first write creates the home store ${location.home}.`,
+  });
+}
+
+/** The refusal of a memory document that does not exist at `path`. */
+export function noDocumentRefusal(path: string): RefusalError {
+  return new RefusalError(`No memory document at "${path}"`, {
+    code: "not-found",
+    hint: "List the memories for their names, with memory_list or `mdmem list`.",
+  });
 }
 
 /** The store of the project holding `startDir` (store.ts's locateStore says where it is); refused when it does not exist yet. */
@@ -200,15 +209,17 @@ export function secondStoreDir(
     isDir = false;
   }
   if (!isDir) {
-    throw new RefusalError(
-      `${dir} is not a directory: --from names the directory of a store to fold in, as \`mdmem status\` names a home store a local one hides`
-    );
+    throw new RefusalError(`${dir} is not a directory`, {
+      code: "not-found",
+      hint: "Pass --from the directory of a store to fold in, as `mdmem status` names a home store a local one hides.",
+    });
   }
   // Through a symlink, too: folding the store into itself would delete it.
   if (realDir(dir) === realDir(store.root)) {
-    throw new RefusalError(
-      `${dir} is this project's store: --from names another store to fold into it`
-    );
+    throw new RefusalError(`${dir} is this project's store`, {
+      code: "usage",
+      hint: "Pass --from another store to fold into it.",
+    });
   }
   return dir;
 }
@@ -259,7 +270,10 @@ export function assertStoreId(
 ): void {
   const valid = describeStore(store).id;
   if (id !== undefined && id !== valid) {
-    throw new RefusalError(`Unknown store "${id}". Valid store ids: ${valid}`);
+    throw new RefusalError(`Unknown store "${id}"`, {
+      code: "not-found",
+      hint: `Pass the store id ${valid}, or no store.`,
+    });
   }
 }
 
@@ -369,7 +383,7 @@ export async function readDocument(
 ): Promise<VersionedDocument> {
   const document = await findDocument(store, path);
   if (!document) {
-    throw new RefusalError(`No memory document at "${path}"`);
+    throw noDocumentRefusal(path);
   }
   return document;
 }
@@ -384,7 +398,8 @@ export interface VersionedWriteResult extends WriteResult {
 function assertTopLevelPath(path: string): void {
   if (path.includes("/") || path.includes("\\")) {
     throw new RefusalError(
-      `Refused "${path}": memories live at the top of the store, and nested files are never indexed or searched; use a path with no directory`
+      `Refused "${path}": memories live at the top of the store, and nested files are never indexed or searched`,
+      { code: "usage", hint: "Use a path with no directory." }
     );
   }
 }
@@ -394,11 +409,15 @@ export function assertMemoryPath(path: string): void {
   assertTopLevelPath(path);
   if (isIndexPath(path)) {
     throw new RefusalError(
-      `Refused "${path}": that is the index's path (${INDEX_FILE}), and mdmem keeps the index up to date from the memories; write a memory instead`
+      `Refused "${path}": that is the index's path (${INDEX_FILE}), and mdmem keeps the index up to date from the memories`,
+      { code: "usage", hint: "Write a memory instead." }
     );
   }
   if (!path.endsWith(".md")) {
-    throw new RefusalError(`Refused "${path}": a memory's path is <name>.md`);
+    throw new RefusalError(`Refused "${path}": a memory's path is <name>.md`, {
+      code: "usage",
+      hint: "Add .md to the name.",
+    });
   }
 }
 
@@ -425,8 +444,10 @@ function parseWrittenMemory(path: string, content: string): Memory {
   try {
     return parseMemoryFile(path, content);
   } catch (error) {
-    const fix = isQuotingError(error) ? `. ${YAML_QUOTING_FIX}` : "";
-    throw new RefusalError(`${messageOf(error)}${fix}`, { cause: error });
+    throw new RefusalError(messageOf(error), {
+      cause: error,
+      hint: isQuotingError(error) ? YAML_QUOTING_FIX : undefined,
+    });
   }
 }
 
@@ -460,12 +481,17 @@ export function checkMemoryWrite(
   const expected = path.slice(0, -".md".length);
   if (!MEMORY_NAME_RE.test(expected)) {
     throw new RefusalError(
-      `Refused "${path}": mdmem writes only memories named in kebab-case or snake_case (lowercase letters and digits, words joined by - or _), and "${expected}" is neither. Write it at "${kebabCase(expected)}.md" instead.`
+      `Refused "${path}": mdmem writes only memories named in kebab-case or snake_case (lowercase letters and digits, words joined by - or _), and "${expected}" is neither`,
+      {
+        code: "usage",
+        hint: `Write it at "${kebabCase(expected)}.md" instead.`,
+      }
     );
   }
   if (name !== expected) {
     throw new RefusalError(
-      `Refused "${path}": its name is "${name}", but a memory's name must equal its file name without .md. Set the name to "${expected}".`
+      `Refused "${path}": its name is "${name}", but a memory's name must equal its file name without .md`,
+      { code: "usage", hint: `Set the name to "${expected}".` }
     );
   }
   assertNoSecrets(path, content);
@@ -500,7 +526,8 @@ function assertDeletablePath(path: string): void {
   assertTopLevelPath(path);
   if (isIndexPath(path)) {
     throw new RefusalError(
-      `Refused "${path}": that is the index's path (${INDEX_FILE}), and mdmem keeps the index up to date from the memories, so it cannot be deleted`
+      `Refused "${path}": that is the index's path (${INDEX_FILE}), and mdmem keeps the index up to date from the memories, so it cannot be deleted`,
+      { code: "usage", hint: "Delete a memory instead." }
     );
   }
 }
@@ -517,7 +544,7 @@ export async function deleteDocument(
 ): Promise<WriteResult> {
   assertDeletablePath(path);
   if (!path.endsWith(".md") || !store.exists(path)) {
-    throw new RefusalError(`No memory document at "${path}"`);
+    throw noDocumentRefusal(path);
   }
   await store.remove(path, ifVersion);
   const { warnings } = await refreshIndex(store);

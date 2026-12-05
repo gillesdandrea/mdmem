@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 
 import { HOOK_AGENTS } from "../core/hook.ts";
 import type { HookAgent } from "../core/hook.ts";
+import { RefusalError } from "../core/refusal.ts";
 import { which } from "../core/which.ts";
 import type { Adapter, AdapterContext, AdapterFor } from "./adapter.ts";
 import { bobAdapter } from "./bob.ts";
@@ -32,8 +33,11 @@ export function adapterIds(): string[] {
 }
 
 /** The refusal of an agent id no adapter has, naming the known ones. */
-export function unknownAgent(id: string): string {
-  return `unknown agent "${id}". Known: ${adapterIds().join(", ")}`;
+export function unknownAgent(id: string): RefusalError {
+  return new RefusalError(`unknown agent "${id}"`, {
+    code: "usage",
+    hint: `Name one of the known agents: ${adapterIds().join(", ")}.`,
+  });
 }
 
 /** An agent is found on this machine when its command is on PATH or its config directory, where the environment puts it, exists. */

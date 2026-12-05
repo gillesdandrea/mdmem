@@ -75,7 +75,8 @@ export function assertNoSecrets(file: string, content: string): void {
   const matches = findSecrets(content);
   if (matches.length > 0) {
     throw new RefusalError(
-      `Refused "${file}": it looks like it holds a secret at ${describeSecrets(matches)}. Memories are shared with every agent on the project, so never save secrets or credentials in one; say where the secret is kept instead`
+      `Refused "${file}": it looks like it holds a secret at ${describeSecrets(matches)}. Memories are shared with every agent on the project, so never save secrets or credentials in one`,
+      { hint: "Say where the secret is kept instead." }
     );
   }
 }

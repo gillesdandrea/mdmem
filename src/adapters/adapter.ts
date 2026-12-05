@@ -22,6 +22,7 @@ import type {
 } from "../core/hook.ts";
 import { isObject } from "../core/object.ts";
 import type { SessionHistory } from "../core/protocol.ts";
+import { RefusalError } from "../core/refusal.ts";
 import { realDir } from "../core/store.ts";
 import type { MemoryStore } from "../core/store.ts";
 
@@ -148,9 +149,19 @@ export interface UnreadableFile {
 }
 
 /** The refusal of a file that cannot be read, as enable and disable raise it: fix it, then run the command again. */
-export function unreadableRefusal({ file, reason }: UnreadableFile): string {
+export function unreadableRefusal(file: UnreadableFile): RefusalError {
+  return new RefusalError(`${file.file} ${file.reason}`, {
+    hint: FIX_AND_RERUN,
+  });
+}
+
+/** The same, as the one-line warning status prints when the check leaves the file out. */
+export function unreadableWarning({ file, reason }: UnreadableFile): string {
   return `${file} ${reason}: fix it, then run the command again`;
 }
+
+/** The hint of a refusal whose file the user must fix first. */
+export const FIX_AND_RERUN = "Fix it, then run the command again.";
 
 /** An agent's wiring in one scope. */
 export interface ScopeStatus {
@@ -367,7 +378,7 @@ export async function agentStatus(
       ...problems,
     ],
     warnings: [
-      ...unreadable.filter((file) => !reported(file)).map(unreadableRefusal),
+      ...unreadable.filter((file) => !reported(file)).map(unreadableWarning),
       ...warnings,
       ...(more.warnings ?? []),
     ],
