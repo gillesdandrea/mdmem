@@ -28,15 +28,28 @@ export function getAdapter(id: string): Adapter | undefined {
   return agent === undefined ? undefined : ADAPTERS[agent];
 }
 
+/** Other names an agent answers to on the wiring commands' command lines: `claude`, the brick convention's name for Claude Code. */
+const AGENT_ALIASES: Readonly<Record<string, HookAgent>> = {
+  claude: "claude-code",
+};
+
+/** The adapter named `name` on a wiring command's command line: its id or an alias. */
+export function adapterNamed(name: string): Adapter | undefined {
+  return getAdapter(AGENT_ALIASES[name] ?? name);
+}
+
 export function adapterIds(): string[] {
   return REGISTRY.map((a) => a.id);
 }
 
 /** The refusal of an agent id no adapter has, naming the known ones. */
-export function unknownAgent(id: string): RefusalError {
+export function unknownAgent(
+  id: string,
+  known: readonly string[] = adapterIds()
+): RefusalError {
   return new RefusalError(`unknown agent "${id}"`, {
     code: "usage",
-    hint: `Name one of the known agents: ${adapterIds().join(", ")}.`,
+    hint: `Name one of the known agents: ${known.join(", ")}.`,
   });
 }
 

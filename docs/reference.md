@@ -184,8 +184,8 @@ resolves to neither is a note.
 The CLI is for you, your scripts and setup. The MCP server, on the same core,
 is for the agents. `mdmem --help` lists the commands by who runs them:
 
-- setting up and looking after a project: `enable`, `disable`, `status`,
-  `store`, `doctor`, `consolidate`;
+- setting up and looking after a project: `setup`, `enable`, `disable`,
+  `status`, `store`, `doctor`, `consolidate`;
 - working with memories: `add`, `read`, `edit`, `delete`, `list`, `search`,
   `reindex`, `path`;
 - run by the agents: `hook`, `mcp`.
@@ -213,6 +213,7 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem reindex` | Bring `MEMORY.md` up to date with the memories, keeping its other lines. |
 | `mdmem consolidate [--agent <agent>] [--from <dir>]` | Print the consolidation prompt. `--agent` points it at that agent's past sessions of the project, `--from` at a second store to fold in (see [Consolidation](#consolidation)). |
 | `mdmem doctor [--json]` (alias `check`) | Check the store and the agents' wiring in both scopes, and exit 1 on a problem (see [mdmem doctor](#mdmem-doctor)). |
+| `mdmem setup [<agent>…] [--project] [--check \| --remove \| --dry-run \| --snippet] [--mcp]` | Install the hooks, the MCP server and a skill stub in agents, those named or every agent found on this machine. It reports each part as created, updated, unchanged or foreign (see [setup](#setup)). |
 | `mdmem enable <agent…> \| --all [--project]` | Wire an agent in its user-wide files (the global scope), or with `--project` in the repository's files. It creates no store, and running it again changes nothing. `--all` wires the agents found on this machine (see [enable and disable](#enable-and-disable)). |
 | `mdmem disable <agent…> \| --all [--project]` | Remove exactly mdmem's entries from an agent's user-wide files, or with `--project` from the repository's. It leaves the store and needs none. `--all` takes the agents found on this machine. |
 | `mdmem status [--json]` | Show the store and its placement (or the home store the first save creates), the check in one line, and each agent's wiring in each scope, entry by entry (present or missing), with the warnings and notes below. A scope with no entry present is one line, `not wired`. It exits 3 when no agent is enabled in either scope (see [Exit codes and errors](#exit-codes-and-errors)). |
@@ -224,7 +225,7 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem mcp` | Run the MCP server over stdio. |
 | `mdmem hook <agent> <part> [--global]` | Run by an agent's hooks, not typed by hand (see [mdmem hook](#mdmem-hook)). |
 
-Agents: `claude-code`, `bob`, `codex`. Memory types: `user`, `feedback`,
+Agents: `claude-code` (or `claude`), `bob`, `codex`. Memory types: `user`, `feedback`,
 `project`, `reference`.
 
 ### Exit codes and errors
@@ -256,6 +257,7 @@ names the reason:
 | 1 | `refused` | refused: it would damage the store or lose someone's work |
 | 1 | `conflict` | the memory changed while the command ran, so it was left as is |
 | 1 | `problems` | the check found a problem |
+| 1 | `outdated` | setup --check: a part setup installs is missing or out of date |
 | 2 | `usage` | the command line is wrong, so nothing was done |
 | 3 | `not-found` | the memory or the store named does not exist |
 | 3 | `not-set-up` | mdmem is not set up here: no agent is wired in any scope |
@@ -349,7 +351,66 @@ and an agent wired in both scopes. `doctor` lists each note
 (`note: uses-bun.md links [[ts7-strict]], not written yet`) and exits 0 when
 notes are its only findings.
 
+### setup
+
+`mdmem setup` installs mdmem in agents, in the global scope or with
+`--project` in the project scope. For each agent it installs two parts:
+
+- **hooks**: the wiring that `mdmem enable` adds (see
+  [enable and disable](#enable-and-disable)), with the MCP server;
+- **skill**: a stub, a short `SKILL.md` that tells the agent to run
+  `mdmem --skill` and follow the guide it prints. The guide comes from the
+  installed mdmem, so upgrading mdmem changes it with no new setup.
+
+| Agent | Global scope stub | `--project` stub |
+|---|---|---|
+| Claude Code | `~/.claude/skills/mdmem/SKILL.md` (`$CLAUDE_CONFIG_DIR/skills` when set) | `.claude/skills/mdmem/SKILL.md` |
+| Codex CLI | `~/.agents/skills/mdmem/SKILL.md` | `.agents/skills/mdmem/SKILL.md` |
+| IBM Bob | `~/.bob/skills/mdmem/SKILL.md` | `.bob/skills/mdmem/SKILL.md` |
+
+Agents are named `claude` (or `claude-code`), `codex` and `bob`. With none
+named, `setup` takes the agents found on this machine, as `enable --all` does.
+It prints two lines per agent, each part with what happened and its files:
+
+```console
+$ mdmem setup claude codex
+claude  hooks created    ~/.claude/settings.json, ~/.claude.json
+        skill created    ~/.claude/skills/mdmem/SKILL.md
+codex   hooks unchanged  ~/.codex/hooks.json, ~/.codex/config.toml
+        skill created    ~/.agents/skills/mdmem/SKILL.md
+```
+
+A part is `created` when none of it was there, `updated` when some of it was
+(a wiring made before the prompt hook existed, or a stub of an older wording),
+and `unchanged` when it was all there: a second run reports `unchanged`. A
+`SKILL.md` in mdmem's skill directory that `setup` did not write is `foreign`:
+`setup` leaves it as it is and warns. `setup` plans every agent before it
+writes any file, and refuses as `enable` does.
+
+- **`--check`** reports each part as `current`, `outdated`, `missing` or
+  `foreign`, and writes nothing. It exits 0 when every part is current, and 1
+  (`outdated`) otherwise, or when no agent is found.
+- **`--remove`** takes out what `setup` installed, as `mdmem disable` does,
+  and the stub with its directory. A foreign skill stays.
+- **`--dry-run`** prints the report of `setup` or `setup --remove` under a
+  `Dry run:` line, and writes nothing.
+- **`--snippet`** prints one line to add to a repository's `AGENTS.md`, which
+  every agent reads, and changes nothing. It takes no agent and no
+  `--project`.
+- **`--mcp`** changes nothing. `setup` installs the MCP server every time,
+  because agents save through it
+  ([ADR 0003](adr/0003-one-store-per-project-injected-by-hooks.md)). The flag
+  is accepted so that `setup --mcp` works as in other tools that install their
+  server only on request.
+
+`--check`, `--remove` and `--snippet` exclude one another, and `--dry-run`
+combines only with an install or `--remove`.
+
 ### enable and disable
+
+`mdmem enable` and `mdmem disable` install and remove the hooks and the server
+alone, with no skill stub. They stay, and `setup` is built on them.
+
 
 `mdmem enable` wires each agent in its own native way:
 

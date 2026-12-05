@@ -53,6 +53,11 @@ set +e; status_json=$(mdmem status --json); set -e
 expect_contains "status --json" "$(printf '%s' "$status_json" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).outcome")" "not-set-up"
 expect_contains "list --json" "$(mdmem list --json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).items.length")" "2"
 mdmem doctor >/dev/null
+# setup writes only under this HOME: the stub carries the skill's description, read from the bundled SKILL.md.
+expect_contains "setup --dry-run" "$(mdmem setup claude --dry-run)" "skill created    ~/.claude/skills/mdmem/SKILL.md"
+mdmem setup claude >/dev/null
+expect_contains "setup stub" "$(cat "$HOME/.claude/skills/mdmem/SKILL.md")" "description: Save and recall"
+mdmem setup claude --check >/dev/null || fail "setup --check: expected exit 0 after setup"
 payload='{"session_id":"smoke","hook_event_name":"SessionStart","source":"startup","cwd":"'"$PWD"'"}'
 expect_contains "hook index" "$(printf '%s\n' "$payload" | mdmem hook claude-code index)" "from-stdin.md"
 init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}'

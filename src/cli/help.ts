@@ -103,7 +103,65 @@ const NO_STORE = "there is no store yet";
 const NO_NAME_GIVEN = "no name is given";
 const INDEX_OR_NESTED = "the name is the index's, or a path inside a directory";
 
+const SKILL_STUBS: Section = {
+  heading: "Skill stubs, in the global scope, then the project scope:",
+  rows: [
+    [
+      "claude",
+      "~/.claude/skills/mdmem/SKILL.md ($CLAUDE_CONFIG_DIR/skills when set); .claude/skills/mdmem/SKILL.md",
+    ],
+    ["codex", "~/.agents/skills/mdmem/SKILL.md; .agents/skills/mdmem/SKILL.md"],
+    ["bob", "~/.bob/skills/mdmem/SKILL.md; .bob/skills/mdmem/SKILL.md"],
+  ],
+};
+
 const PAGES: Record<string, CommandPage> = {
+  setup: {
+    usage:
+      "mdmem setup [<agent>…] [--project] [--check | --remove | --dry-run | --snippet] [--mcp]",
+    about:
+      "Set up agents in one scope: the hooks and the MCP server that enable wires, and a skill stub, a short SKILL.md that tells the agent to run `mdmem --skill`. With no agent named, it sets up the agents found on this machine, by their command on PATH or config directory. It reports each agent's hooks and skill as created, updated, unchanged or foreign, and a second run reports unchanged. Every agent is planned before any file is written, so a refusal leaves every file as it was.",
+    sections: [
+      {
+        heading: "Options:",
+        rows: [
+          [
+            "--check",
+            "Report each part as current, outdated, missing or foreign, and write nothing. Exits 0 when every part is current, else 1",
+          ],
+          [
+            "--remove",
+            "Remove mdmem's hooks, server and stub; a skill named mdmem that setup did not install stays",
+          ],
+          ["--dry-run", "Print what setup or --remove would do; write nothing"],
+          ["--project", "Set up the project scope instead of the global one"],
+          [
+            "--snippet",
+            "Print the line to add to a repository's AGENTS.md, and change nothing",
+          ],
+          [
+            "--mcp",
+            "Changes nothing: setup always installs the MCP server, since agents save through it",
+          ],
+        ],
+      },
+      SCOPES,
+      WIRING_FILES,
+      SKILL_STUBS,
+      { heading: "Agents:", lines: ["claude (or claude-code), codex, bob"] },
+    ],
+    example: "mdmem setup claude codex --dry-run",
+    refuses: [
+      "an agent is unknown",
+      "two of --check, --remove and --snippet are given, or --dry-run with --check or --snippet",
+      "--snippet comes with an agent or --project",
+      "a file it would change does not parse",
+      "a key of mdmem's holds another value, such as another mcpServers.mdmem or autoMemoryEnabled: true",
+      "with --project, in a bare repository or the folder holding one",
+      "with --project, in the home directory, which the global scope wires",
+    ],
+    exits: ["outdated", ...WIRING_EXITS],
+  },
   enable: {
     usage: "mdmem enable <agent…> | --all [--project]",
     about:
@@ -465,6 +523,10 @@ const GROUPS: readonly { heading: string; rows: readonly Row[] }[] = [
   {
     heading: "Set up and look after a project:",
     rows: [
+      [
+        "setup [<agent>…] [--project]",
+        "Install the hooks, the MCP server and a skill stub in agents",
+      ],
       [
         "enable <agent…> | --all [--project]",
         "Wire agents to mdmem in the global or project scope",

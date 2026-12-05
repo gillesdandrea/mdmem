@@ -1662,7 +1662,7 @@ describe("cli", () => {
     });
   });
 
-  test("-h, --help and help print one page under 35 lines: three groups, one line per command, the glossary's words", async () => {
+  test("-h, --help and help print one page of at most 60 lines: three groups, one line per command, the glossary's words", async () => {
     await withCliProject((root) => {
       const page = runCli(root, "help");
       expect(page.code).toBe(0);
@@ -1670,7 +1670,8 @@ describe("cli", () => {
         expect(runCli(root, ...args).out).toBe(page.out);
       }
       const lines = page.out.trimEnd().split("\n");
-      expect(lines.length).toBeLessThan(35);
+      // Rule E1 of the brick convention: a root page of about 60 lines at most.
+      expect(lines.length).toBeLessThanOrEqual(60);
       for (const heading of [
         "Set up and look after a project:",
         "Work with memories:",
@@ -1680,6 +1681,7 @@ describe("cli", () => {
         expect(lines).toContain(heading);
       }
       const commands = [
+        "setup",
         "enable",
         "disable",
         "status",
@@ -1741,6 +1743,7 @@ describe("cli", () => {
   test("every command and alias has a page with an example and its refusals, or that it never refuses", async () => {
     await withCliProject((root) => {
       for (const command of [
+        "setup",
         "enable",
         "disable",
         "status",

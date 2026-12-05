@@ -13,10 +13,10 @@ mdmem needs Node 22 or later.
 
 ```bash
 npm install -g @gillesdandrea/mdmem
-mdmem enable --all
+mdmem setup
 ```
 
-`mdmem enable --all` wires the agents it finds on your machine, once, for every
+`mdmem setup` sets up the agents it finds on your machine, once, for every
 project. Keep `mdmem` on your PATH, because the agents run it. Codex asks you
 to review mdmem's hooks at its next interactive start, and has no memory until
 you do.
@@ -50,23 +50,28 @@ Open a new session, or another agent, in the same project and ask:
   then. `mdmem import claude-code` imports them at any time, even when Claude
   Code is not enabled.
 
-## What `enable` changes
+## What `setup` changes
 
-`mdmem enable --all` adds mdmem's hooks and MCP server to each agent's
-user-wide files:
+`mdmem setup` adds mdmem's hooks, its MCP server and a skill stub to each
+agent's user-wide files:
 
-| Agent | Files |
-|---|---|
-| Claude Code | `~/.claude/settings.json`, `~/.claude.json` |
-| Codex CLI | `~/.codex/hooks.json`, `~/.codex/config.toml` |
-| IBM Bob | `~/.bob/settings/settings.json`, `~/.bob/settings/mcp.json` |
+| Agent | Hooks and server | Skill stub |
+|---|---|---|
+| Claude Code | `~/.claude/settings.json`, `~/.claude.json` | `~/.claude/skills/mdmem/SKILL.md` |
+| Codex CLI | `~/.codex/hooks.json`, `~/.codex/config.toml` | `~/.agents/skills/mdmem/SKILL.md` |
+| IBM Bob | `~/.bob/settings/settings.json`, `~/.bob/settings/mcp.json` | `~/.bob/skills/mdmem/SKILL.md` |
 
-It also turns Claude Code's own auto memory off on the whole machine, because
-that memory and the store would compete. Codex's own memory stays on.
+The stub tells the agent to run `mdmem --skill`, which prints the guide of the
+installed mdmem. `setup` also turns Claude Code's own auto memory off on the
+whole machine, because that memory and the store would compete. Codex's own memory
+stays on.
 
-`mdmem disable --all` removes exactly what `enable` added and leaves your
-memories. The entries and each agent's rules are in the
-[reference](docs/reference.md#enable-and-disable).
+`mdmem setup --dry-run` shows what it would change, `mdmem setup --check`
+reports what is missing, and `mdmem setup --remove` removes exactly what
+`setup` added and leaves your memories. `mdmem setup --snippet` prints a line
+to add to a repository's `AGENTS.md`. `mdmem enable` and `mdmem disable` still
+work, for the hooks and the server alone. The entries and each agent's rules
+are in the [reference](docs/reference.md#setup).
 
 ## Share with your team
 
