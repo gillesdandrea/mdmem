@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Listings hold their entries in `items`. `doctor` and `status` give their
   verdict as `outcome` and keep their exit codes. The JSON Schema of each is in
   `docs/schemas/`.
+- **`--json` on every other command that prints a result:** `store`,
+  `store local`, `store home`, `import claude-code`, `add`, `read`, `path`,
+  `reindex`, `enable`, `disable` and `setup`, its `--check` included. Their
+  schema ids are `mdmem.store/1`, `mdmem.store.local/1`, `mdmem.store.home/1`,
+  `mdmem.import/1`, `mdmem.add/1`, `mdmem.read/1`, `mdmem.path/1`,
+  `mdmem.reindex/1`, `mdmem.enable/1`, `mdmem.disable/1` and `mdmem.setup/1`.
+  Under `--json` a command's warnings are fields of the object, not lines on
+  stderr. `setup --check` gives `outcome` `outdated` and still exits 1.
+  `store local` lists `git add .mdmem` in `next`, and `import claude-code`
+  lists `mdmem consolidate` and `mdmem enable claude-code`, as their text ends.
 - **Next steps.** A result that leaves work to do ends its text with
   `→ <command>` lines and lists them in `next` under `--json`: `list` without
   an index, `doctor` and `status` findings that one mdmem command fixes,
@@ -78,6 +88,10 @@ Scripts that read mdmem's exit status or its error text see these changes:
   1.0, but help no longer lists it.
 - **`mdmem list` writes nothing.** In a store with no index, it used to build
   one; now it says the store has no index and ends with `→ mdmem reindex`.
+- **`mdmem read MEMORY.md` and `memory_read` of `MEMORY.md` write nothing.**
+  In a store with no index, they used to build one; now they fail with
+  `not-found` (exit 3 for `read`, an error result for `memory_read`): the
+  message says the store has no index, and the hint is to run `mdmem reindex`.
 - **Some results gain a last line.** `mdmem status`, `doctor`, `store local`
   and `import claude-code` may end with `→ <command>` lines. The sentence that
   `import claude-code` printed when Claude Code is not enabled no longer names

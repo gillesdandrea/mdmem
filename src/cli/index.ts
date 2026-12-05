@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { text } from "node:stream/consumers";
+import type { ParseArgsOptionsConfig } from "node:util";
 
 import { GLOBAL_HOOK_FLAG } from "../adapters/adapter.ts";
 import type {
@@ -67,6 +68,7 @@ import {
   memoryCountAt,
   memoryDocument,
   moveStoreDir,
+  noStoreRefusal,
   openStore,
   readDocument,
   removeMemory,
@@ -188,6 +190,18 @@ function reportCreation(creation: StoreCreation): void {
   }
 }
 
+/** What creating the store did, as `--json` gives it under `created`: null when the store existed. */
+function creationJson(creation: StoreCreation): Record<string, unknown> | null {
+  if (!creation.created) {
+    return null;
+  }
+  return {
+    placement: creation.placement,
+    imported: creation.imported,
+    ignored: creation.ignored ?? null,
+  };
+}
+
 function isMemoryType(value: string | undefined): value is MemoryType {
   return (
     value !== undefined && (MEMORY_TYPES as readonly string[]).includes(value)
@@ -226,7 +240,10 @@ async function cmdAdd(args: string[]): Promise<void> {
   const { file, content } = memoryDocument(input);
   checkMemoryWrite(file, content);
   const creation = await ensureStore(process.cwd());
-  reportCreation(creation);
+  const json = values.json === true;
+  if (!json) {
+    reportCreation(creation);
+  }
   const force = values.force ?? false;
   let result: WriteResult;
   try {
@@ -249,23 +266,32 @@ async function cmdAdd(args: string[]): Promise<void> {
     }
     throw error;
   }
+  if (json) {
+    printJson("mdmem.add/1", {
+      store: creation.store.root,
+      file: result.file,
+      created: creationJson(creation),
+      warnings: [...creation.warnings, ...result.warnings],
+      next: [],
+    });
+    return;
+  }
   reportWrite("Saved", result);
 }
 
-/** The one positional of `read`, `edit` and `delete`: a memory's name. */
-function memoryName(command: string, args: string[]): string {
-  const { positionals } = parseCommand(
-    command,
-    args,
-    {},
-    {
-      min: 1,
-      max: 1,
-      needs: "a memory's name",
-      form: `mdmem ${command} <name>`,
-    }
-  );
-  return positionals[0] ?? "";
+/** The one positional of `read`, `edit` and `delete`, a memory's name, and whether --json is given (only `read` takes it). */
+function memoryName(
+  command: string,
+  args: string[],
+  options: ParseArgsOptionsConfig = {}
+): { name: string; json: boolean } {
+  const { values, positionals } = parseCommand(command, args, options, {
+    min: 1,
+    max: 1,
+    needs: "a memory's name",
+    form: `mdmem ${command} <name>`,
+  });
+  return { name: positionals[0] ?? "", json: values.json === true };
 }
 
 /** Parse the arguments of a command that takes no option and no argument. */
@@ -273,11 +299,25 @@ function noArguments(command: string, args: string[]): void {
   parseCommand(command, args, {});
 }
 
+/** Parse the arguments of a command whose only option is --json; returns whether it is given. */
+function onlyJson(command: string, args: string[]): boolean {
+  return parseCommand(command, args, JSON_OPTION).values.json === true;
+}
+
 async function cmdReindex(args: string[]): Promise<void> {
-  noArguments("reindex", args);
+  const json = onlyJson("reindex", args);
   const store = resolveStore();
   const warnings = await reindex(store);
-  print("Updated MEMORY.md");
+  if (json) {
+    printJson("mdmem.reindex/1", {
+      store: store.root,
+      file: INDEX_FILE,
+      warnings,
+      next: [],
+    });
+    return;
+  }
+  print(`Updated ${INDEX_FILE}`);
   for (const warning of warnings) {
     warn(warning);
   }
@@ -330,9 +370,20 @@ async function cmdList(args: string[]): Promise<void> {
 }
 
 async function cmdRead(args: string[]): Promise<void> {
-  const name = memoryName("read", args);
+  const { name, json } = memoryName("read", args, JSON_OPTION);
   const store = resolveStore();
-  const { content } = await readDocument(store, memoryFileFor(name));
+  const file = memoryFileFor(name);
+  const { content, version } = await readDocument(store, file);
+  if (json) {
+    printJson("mdmem.read/1", {
+      store: store.root,
+      file,
+      content,
+      version,
+      next: [],
+    });
+    return;
+  }
   print(content);
 }
 
@@ -371,7 +422,7 @@ function dieKeepingCopy(error: unknown, copy: string): never {
 }
 
 async function cmdEdit(args: string[]): Promise<void> {
-  const name = memoryName("edit", args);
+  const { name } = memoryName("edit", args);
   const store = resolveStore();
   const file = memoryFileFor(name);
   // Refuse a path no edit could be saved to (such as the index) before opening an editor on it.
@@ -432,7 +483,7 @@ async function cmdEdit(args: string[]): Promise<void> {
 }
 
 async function cmdDelete(args: string[]): Promise<void> {
-  const name = memoryName("delete", args);
+  const { name } = memoryName("delete", args);
   const store = resolveStore();
   let result: WriteResult | null;
   try {
@@ -527,6 +578,8 @@ function namedAdapters(
 /** The agents to wire, and a line to print about the ones `--all` skipped. */
 interface Targets {
   adapters: Adapter[];
+  /** The ids of the agents `--all` skipped, not found on this machine. */
+  skipped: string[];
   /** What `--all` left out, printed after the agents: a heading, then sentences under it. */
   notice?: { heading: string; notes: string[] };
 }
@@ -547,7 +600,7 @@ function resolveTargets(
         `Name agents (${adapterIds().join(", ")}), or pass --all.`
       );
     }
-    return { adapters: namedAdapters(positionals) };
+    return { adapters: namedAdapters(positionals), skipped: [] };
   }
   if (positionals.length > 0) {
     throw usage(
@@ -567,11 +620,13 @@ function resolveTargets(
   if (found.length === 0) {
     return {
       adapters: [],
+      skipped: ids,
       notice: { heading: "No supported agent found on this machine.", notes },
     };
   }
   return {
     adapters: found,
+    skipped: ids,
     notice:
       notFound.length > 0
         ? { heading: `Not found, skipped: ${ids.join(", ")}`, notes }
@@ -602,7 +657,11 @@ async function cmdWiring(
     max: Number.POSITIVE_INFINITY,
   });
   const scope: Scope = values.project ? "project" : "global";
-  const { adapters, notice } = resolveTargets(values, positionals, mode);
+  const { adapters, skipped, notice } = resolveTargets(
+    values,
+    positionals,
+    mode
+  );
   const cwd = process.cwd();
   // The project scope of enable needs a work tree; neither command needs a store, nor creates one.
   const ctx =
@@ -620,9 +679,16 @@ async function cmdWiring(
     blocks.push(lines);
     print(lines.join("\n"));
   };
-  for (const plan of plans) {
+  const json = values.json === true;
+  const agents: Record<string, unknown>[] = [];
+  for (const [i, plan] of plans.entries()) {
     // oxlint-disable-next-line no-await-in-loop -- writes stay in argument order
     const result = await plan.write();
+    if (json) {
+      const { title, actions, notes, warnings } = result;
+      agents.push({ id: adapters[i]?.id, title, actions, notes, warnings });
+      continue;
+    }
     printBlock([
       `${result.title} (${scope})`,
       ...result.actions.map((action) => `  ${action}`),
@@ -631,6 +697,10 @@ async function cmdWiring(
     for (const warning of result.warnings) {
       warn(warning);
     }
+  }
+  if (json) {
+    printJson(`mdmem.${mode}/1`, { scope, agents, skipped, next: [] });
+    return;
   }
   if (notice !== undefined) {
     printBlock([
@@ -708,21 +778,79 @@ function setupAdapters(positionals: readonly string[]): Adapter[] {
     : findAdapters({ env: process.env, home: homedir() }).found;
 }
 
-/** Print each agent's report and, unless only reporting, write it; returns whether anything was written. */
+/** One agent of setup's result, as `--json` gives it. */
+interface SetupAgent {
+  name: string;
+  title: string;
+  parts: {
+    part: string;
+    status: string;
+    files: string[];
+    done: boolean;
+    changes: boolean;
+  }[];
+  notes: string[];
+  warnings: string[];
+}
+
+const FOREIGN_SKILL_HINT =
+  "Remove or rename its directory, then run the command again.";
+
+/** The warning for a skill named mdmem that setup did not install, at `file`. */
+function foreignSkill(file: string): string {
+  return `${file} is a skill mdmem setup did not install, so it was left as it is`;
+}
+
+/** An agent's report as `--json` gives it, before its plan is written: a foreign skill is a warning unless only checking. */
+function setupAgent(report: AgentReport, mode: SetupMode): SetupAgent {
+  const foreign = report.parts.find(({ word }) => word === "foreign");
+  return {
+    name: report.name,
+    title: report.title,
+    parts: report.parts.map(({ part, word, files, done, changes }) => ({
+      part,
+      status: word,
+      files,
+      done,
+      changes,
+    })),
+    notes: [],
+    warnings:
+      foreign !== undefined && mode !== "check"
+        ? [`${foreignSkill(foreign.files[0] ?? "")}. ${FOREIGN_SKILL_HINT}`]
+        : [],
+  };
+}
+
+/** Print an agent's report lines, then the warning for a foreign skill unless only checking. */
+function printSetupReport(report: AgentReport, mode: SetupMode): void {
+  print(setupLines(report).join("\n"));
+  const foreign = report.parts.find(({ word }) => word === "foreign");
+  if (foreign !== undefined && mode !== "check") {
+    warn(
+      foreignSkill(displayPath(foreign.files[0] ?? "", homedir())),
+      FOREIGN_SKILL_HINT
+    );
+  }
+}
+
+/**
+ * Write each agent's plan, unless only reporting, and print its report as it
+ * goes; under --json, print nothing. Returns each agent's result and whether
+ * anything was written.
+ */
 async function writeSetup(
   plans: readonly AgentSetup[],
   mode: SetupMode,
-  dryRun: boolean
-): Promise<boolean> {
+  { dryRun, json }: { dryRun: boolean; json: boolean }
+): Promise<{ agents: SetupAgent[]; changed: boolean }> {
   let changed = false;
+  const agents: SetupAgent[] = [];
   for (const { report, write } of plans) {
-    print(setupLines(report).join("\n"));
-    const foreign = report.parts.find(({ word }) => word === "foreign");
-    if (foreign !== undefined && mode !== "check") {
-      warn(
-        `${displayPath(foreign.files[0] ?? "", homedir())} is a skill mdmem setup did not install, so it was left as it is`,
-        "Remove or rename its directory, then run the command again."
-      );
+    const agent = setupAgent(report, mode);
+    agents.push(agent);
+    if (!json) {
+      printSetupReport(report, mode);
     }
     if (dryRun || mode === "check") {
       continue;
@@ -731,15 +859,20 @@ async function writeSetup(
     const result = await write();
     changed ||= report.parts.some(({ changes }) => changes);
     // What enable notes on the wiring it adds (Codex's review of its hooks, …), under the agent.
-    const notes = mode === "install" ? (result?.notes ?? []) : [];
-    for (const note of notes) {
+    agent.notes = mode === "install" ? (result?.notes ?? []) : [];
+    const warnings = result?.warnings ?? [];
+    agent.warnings.push(...warnings);
+    if (json) {
+      continue;
+    }
+    for (const note of agent.notes) {
       print(wrap(note, "        ").join("\n"));
     }
-    for (const warning of result?.warnings ?? []) {
+    for (const warning of warnings) {
       warn(warning);
     }
   }
-  return changed;
+  return { agents, changed };
 }
 
 async function cmdSetup(args: string[]): Promise<void> {
@@ -748,15 +881,44 @@ async function cmdSetup(args: string[]): Promise<void> {
     max: Number.POSITIVE_INFINITY,
   });
   refuseSetupCombination(values, positionals);
+  const json = values.json === true;
+  const scope: Scope = values.project ? "project" : "global";
+  const dryRun = values["dry-run"] === true;
+  /** Setup's result under --json; a check that is not current is outdated, exit 1 (rule D5). */
+  const printSetup = (
+    mode: SetupMode | "snippet",
+    outdated: boolean,
+    agents: SetupAgent[]
+  ): void => {
+    printJson("mdmem.setup/1", {
+      mode,
+      scope,
+      dry_run: dryRun,
+      outcome: outdated ? "outdated" : "ok",
+      agents,
+      snippet: mode === "snippet" ? SNIPPET : null,
+      next: [],
+    });
+  };
   if (values.snippet) {
+    if (json) {
+      printSetup("snippet", false, []);
+      return;
+    }
     print(SNIPPET);
     return;
   }
   // --mcp is accepted as in other bricks and changes nothing: mdmem's agents save through its MCP server (ADR 0003), so setup always installs it.
   const mode = setupMode(values);
-  const scope: Scope = values.project ? "project" : "global";
   const adapters = setupAdapters(positionals);
   if (adapters.length === 0) {
+    if (mode === "check") {
+      process.exitCode = exitCode("outdated");
+    }
+    if (json) {
+      printSetup(mode, mode === "check", []);
+      return;
+    }
     print("No supported agent found on this machine.");
     print(
       wrap(
@@ -764,9 +926,6 @@ async function cmdSetup(args: string[]): Promise<void> {
         "  "
       ).join("\n")
     );
-    if (mode === "check") {
-      process.exitCode = exitCode("outdated");
-    }
     return;
   }
   const cwd = process.cwd();
@@ -779,16 +938,20 @@ async function cmdSetup(args: string[]): Promise<void> {
       planAgentSetup(adapter, ctx, scope, mode, description)
     )
   );
-  const dryRun = values["dry-run"] === true;
-  if (dryRun) {
+  if (dryRun && !json) {
     print("Dry run: what setup would do. Nothing is written.");
   }
-  const changed = await writeSetup(plans, mode, dryRun);
+  const { agents, changed } = await writeSetup(plans, mode, { dryRun, json });
   const current = plans.every(({ report }) =>
     report.parts.every(({ done }) => done)
   );
-  if (mode === "check" && !current) {
+  const outdated = mode === "check" && !current;
+  if (outdated) {
     process.exitCode = exitCode("outdated");
+  }
+  if (json) {
+    printSetup(mode, outdated, agents);
+    return;
   }
   if (changed && mode === "install") {
     print();
@@ -965,12 +1128,62 @@ function commitNext(location: StoreLocation, to: Placement): string[] {
   return [`git add ${relative(process.cwd(), location.local) || "."}`];
 }
 
+/** What `store local` or `store home` did, as `--json` gives it. */
+interface StoreMove {
+  change: "created" | "moved" | "none";
+  from: string | null;
+  placement: Placement;
+  dir: string;
+  ignored: boolean | null;
+  imported: string[];
+  warnings: string[];
+  next: string[];
+}
+
+/** Whether git ignores the store at `placement`: null for a home store, or outside a git work tree. */
+function ignoredAt(
+  location: StoreLocation,
+  placement: Placement
+): boolean | null {
+  return placement === "local"
+    ? (localStoreIgnored(location.root) ?? null)
+    : null;
+}
+
+/** The store found where it is, for a move that changes nothing. */
+function unmoved(location: StoreLocation, placement: Placement): StoreMove {
+  return {
+    change: "none",
+    from: null,
+    placement,
+    dir: placement === "local" ? location.local : location.dir,
+    ignored: ignoredAt(location, placement),
+    imported: [],
+    warnings: [],
+    next: [],
+  };
+}
+
+/** The result of a move to `to`: one JSON object under --json, else the text `printText` prints. */
+function reportMove(
+  to: Placement,
+  json: boolean,
+  move: StoreMove,
+  printText: () => void
+): void {
+  if (json) {
+    printJson(`mdmem.store.${to}/1`, { ...move });
+    return;
+  }
+  printText();
+}
+
 /**
  * Move the project's store to the placement `to` (ADR 0005): a directory move,
  * refused when the destination already holds memories. With no store at all,
  * \`store local\` creates an empty local one.
  */
-async function moveStore(to: Placement): Promise<void> {
+async function moveStore(to: Placement, json: boolean): Promise<void> {
   const cwd = process.cwd();
   const location = locateStore(cwd);
   const [from, dest] =
@@ -1002,17 +1215,33 @@ async function moveStore(to: Placement): Promise<void> {
   const sourceExists = to === "local" ? existsSync(from) : fromExists;
   if (!sourceExists) {
     if (to === "local" && !location.exists) {
-      reportCreation(
-        await createProjectStore(cwd, new MemoryStore(dest, location.root))
+      const creation = await createProjectStore(
+        cwd,
+        new MemoryStore(dest, location.root)
       );
-      print(reverseLine(to));
-      printNext(commitNext(location, to));
+      const next = commitNext(location, to);
+      const move: StoreMove = {
+        change: "created",
+        from: null,
+        placement: to,
+        dir: dest,
+        ignored: creation.ignored ?? null,
+        imported: creation.imported,
+        warnings: creation.warnings,
+        next,
+      };
+      reportMove(to, json, move, () => {
+        reportCreation(creation);
+        print(reverseLine(to));
+        printNext(next);
+      });
       return;
     }
-    print(locationLine(location));
-    print(
-      `Already ${location.exists ? location.placement : "home"}. ${reverseLine(to)}`
-    );
+    const placement = location.exists ? location.placement : "home";
+    reportMove(to, json, unmoved(location, placement), () => {
+      print(locationLine(location));
+      print(`Already ${placement}. ${reverseLine(to)}`);
+    });
     return;
   }
   const [fromCount, destCount] = await Promise.all([
@@ -1029,8 +1258,10 @@ async function moveStore(to: Placement): Promise<void> {
   }
   if (destCount > 0 && to === "local") {
     // The local store is used, and the home store holds nothing to move.
-    print(locationLine(location));
-    print(`Already local. ${reverseLine(to)}`);
+    reportMove(to, json, unmoved(location, "local"), () => {
+      print(locationLine(location));
+      print(`Already local. ${reverseLine(to)}`);
+    });
     return;
   }
   if (destCount > 0) {
@@ -1042,13 +1273,26 @@ async function moveStore(to: Placement): Promise<void> {
   await moveStoreDir(from, dest);
   // A store renamed by hand, or a local store committed from another clone, names no project or another one.
   await writeProjectFile(new MemoryStore(dest, location.root));
-  print(`Moved the store from ${from} to ${dest}`);
-  print(`Store: ${to}, ${dest}`);
-  if (to === "local") {
-    printIgnoreNote(location.root);
-  }
-  print(reverseLine(to));
-  printNext(commitNext(location, to));
+  const next = commitNext(location, to);
+  const move: StoreMove = {
+    change: "moved",
+    from,
+    placement: to,
+    dir: dest,
+    ignored: ignoredAt(location, to),
+    imported: [],
+    warnings: [],
+    next,
+  };
+  reportMove(to, json, move, () => {
+    print(`Moved the store from ${from} to ${dest}`);
+    print(`Store: ${to}, ${dest}`);
+    if (to === "local") {
+      printIgnoreNote(location.root);
+    }
+    print(reverseLine(to));
+    printNext(next);
+  });
 }
 
 /** Print every home store: its key, the project its project file names, its memory count, and whether that project is gone. */
@@ -1093,18 +1337,14 @@ const IMPORTED_AGENT = "claude-code";
  */
 async function cmdImport(args: string[]): Promise<void> {
   const {
+    values,
     positionals: [agent],
-  } = parseCommand(
-    "import",
-    args,
-    {},
-    {
-      min: 1,
-      max: 1,
-      needs: "the agent to import from",
-      form: `mdmem import ${IMPORTED_AGENT}`,
-    }
-  );
+  } = parseCommand("import", args, JSON_OPTION, {
+    min: 1,
+    max: 1,
+    needs: "the agent to import from",
+    form: `mdmem import ${IMPORTED_AGENT}`,
+  });
   if (agent !== IMPORTED_AGENT) {
     throw usage(
       `mdmem cannot import ${JSON.stringify(agent)}'s memories: only Claude Code keeps memories of its own per project`,
@@ -1120,32 +1360,51 @@ async function cmdImport(args: string[]): Promise<void> {
   );
   // This command imports itself, so creating the store imports nothing.
   const creation = await ensureStore(cwd, { agentImports: false });
-  reportCreation(creation);
   const { store } = creation;
   const result = await write();
   if (result.sources.length > 0) {
     await writeImportMarker(importMarker(store, environment), store);
   }
+  const status = await getAdapter(IMPORTED_AGENT)?.status(
+    adapterContext(cwd, store, environment.env, environment.home)
+  );
+  const enable = status !== undefined && !status.enabled;
+  // Merging duplicates, then wiring Claude Code so the store stops falling behind (rule C6).
+  const next = [
+    ...(result.merged ? ["mdmem consolidate"] : []),
+    ...(enable ? [`mdmem enable ${IMPORTED_AGENT}`] : []),
+  ];
+  if (values.json === true) {
+    printJson("mdmem.import/1", {
+      store: store.root,
+      created: creationJson(creation),
+      sources: result.sources,
+      copied: result.copied,
+      renamed: result.renamed,
+      left_behind: result.leftBehind,
+      collapsed: result.collapsed,
+      skipped: result.skipped,
+      backup: result.backup ?? null,
+      merged: result.merged,
+      enabled: status?.enabled === true,
+      warnings: [...creation.warnings, ...result.warnings],
+      next,
+    });
+    return;
+  }
+  reportCreation(creation);
   for (const line of formatImport(result)) {
     print(line);
   }
   for (const warning of result.warnings) {
     warn(warning);
   }
-  const status = await getAdapter(IMPORTED_AGENT)?.status(
-    adapterContext(cwd, store, environment.env, environment.home)
-  );
-  const enable = status !== undefined && !status.enabled;
   if (enable) {
     print(
       "Claude Code is not enabled for mdmem, so it keeps saving to its own memory, and the store will fall behind it."
     );
   }
-  // Merging duplicates, then wiring Claude Code so the store stops falling behind (rule C6).
-  printNext([
-    ...(result.merged ? ["mdmem consolidate"] : []),
-    ...(enable ? [`mdmem enable ${IMPORTED_AGENT}`] : []),
-  ]);
+  printNext(next);
 }
 
 async function cmdStore(args: string[]): Promise<void> {
@@ -1154,18 +1413,22 @@ async function cmdStore(args: string[]): Promise<void> {
     positionals: [action],
   } = parseCommand("store", args, JSON_OPTION, { min: 0, max: 1 });
   const json = values.json === true;
-  if (json && action !== "list") {
-    throw usage(
-      `--json is for mdmem store list only`,
-      "Run `mdmem store list --json`, or drop --json."
-    );
-  }
   if (action === undefined) {
-    print(locationLine(locateStore(process.cwd())));
+    const location = locateStore(process.cwd());
+    if (json) {
+      printJson("mdmem.store/1", {
+        placement: location.exists ? location.placement : "home",
+        dir: location.exists ? location.dir : location.home,
+        exists: location.exists,
+        next: [],
+      });
+      return;
+    }
+    print(locationLine(location));
     return;
   }
   if (action === "local" || action === "home") {
-    await moveStore(action);
+    await moveStore(action, json);
     return;
   }
   if (action === "list") {
@@ -1211,9 +1474,20 @@ async function cmdHook(args: string[]): Promise<void> {
 }
 
 function cmdPath(args: string[]): void {
-  noArguments("path", args);
-  const store = resolveStore();
-  print(store.root);
+  const json = onlyJson("path", args);
+  const location = locateStore(process.cwd());
+  if (!location.exists) {
+    throw noStoreRefusal(location);
+  }
+  if (json) {
+    printJson("mdmem.path/1", {
+      placement: location.placement,
+      dir: location.dir,
+      next: [],
+    });
+    return;
+  }
+  print(location.dir);
 }
 
 /** The version package.json declares, the one the MCP server reports too, then the build's commit and date. */

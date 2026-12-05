@@ -87,17 +87,17 @@ const AGENTS: Section = {
   lines: [adapterIds().join(", ")],
 };
 
-/** The --json option of a command whose result has the schema id `schema`, and what the object holds. */
+/** The --json row of a command whose result has the schema id `schema`, and what the object holds. */
+function jsonRow(schema: string, holds: string): Row {
+  return [
+    "--json",
+    `Print the result as one JSON object on one line, schema ${schema}: ${holds}`,
+  ];
+}
+
+/** The options of a command whose only option is --json. */
 function jsonOption(schema: string, holds: string): Section {
-  return {
-    heading: "Options:",
-    rows: [
-      [
-        "--json",
-        `Print the result as one JSON object on one line, schema ${schema}: ${holds}`,
-      ],
-    ],
-  };
+  return { heading: "Options:", rows: [jsonRow(schema, holds)] };
 }
 
 const NO_STORE = "there is no store yet";
@@ -119,7 +119,7 @@ const SKILL_STUBS: Section = {
 const PAGES: Record<string, CommandPage> = {
   setup: {
     usage:
-      "mdmem setup [<agent>…] [--project] [--check | --remove | --dry-run | --snippet] [--mcp]",
+      "mdmem setup [<agent>…] [--project] [--check | --remove | --dry-run | --snippet] [--mcp] [--json]",
     about:
       "Set up agents in one scope: the hooks and the MCP server that enable wires, and a skill stub, a short SKILL.md that tells the agent to run `mdmem --skill`. With no agent named, it sets up the agents found on this machine, by their command on PATH or config directory. It reports each agent's hooks and skill as created, updated, unchanged or foreign, and a second run reports unchanged. Every agent is planned before any file is written, so a refusal leaves every file as it was.",
     sections: [
@@ -144,6 +144,10 @@ const PAGES: Record<string, CommandPage> = {
             "--mcp",
             "Changes nothing: setup always installs the MCP server, since agents save through it",
           ],
+          jsonRow(
+            "mdmem.setup/1",
+            "each agent's parts in agents; with --check, the outcome ok or outdated"
+          ),
         ],
       },
       SCOPES,
@@ -164,7 +168,7 @@ const PAGES: Record<string, CommandPage> = {
     exits: ["outdated", ...WIRING_EXITS],
   },
   enable: {
-    usage: "mdmem enable <agent…> | --all [--project]",
+    usage: "mdmem enable <agent…> | --all [--project] [--json]",
     about:
       "Wire agents to mdmem in one scope: their session-start hooks, their per-prompt hook and the mdmem MCP server, and for Claude Code its auto memory turned off and the mdmem tools' permission. Neither scope needs a store or creates one: the first memory saved creates it. Every agent is planned before any file is written, so a refusal leaves every file as it was, and running it again changes nothing.",
     sections: [
@@ -176,6 +180,10 @@ const PAGES: Record<string, CommandPage> = {
             "Wire the agents found on this machine, by their command on PATH or config directory",
           ],
           ["--project", "Wire the project scope instead of the global one"],
+          jsonRow(
+            "mdmem.enable/1",
+            "what changed in each agent's files, in agents"
+          ),
         ],
       },
       SCOPES,
@@ -192,7 +200,7 @@ const PAGES: Record<string, CommandPage> = {
     exits: WIRING_EXITS,
   },
   disable: {
-    usage: "mdmem disable <agent…> | --all [--project]",
+    usage: "mdmem disable <agent…> | --all [--project] [--json]",
     about:
       "Remove exactly mdmem's wiring from agents in one scope, leaving everything else in their files as it was. It needs no store and leaves the store as it is, so it works after the store was deleted.",
     sections: [
@@ -201,6 +209,10 @@ const PAGES: Record<string, CommandPage> = {
         rows: [
           ["--all", "Unwire the agents found on this machine"],
           ["--project", "Unwire the project scope instead of the global one"],
+          jsonRow(
+            "mdmem.disable/1",
+            "what changed in each agent's files, in agents"
+          ),
         ],
       },
       SCOPES,
@@ -287,7 +299,7 @@ const PAGES: Record<string, CommandPage> = {
   },
   add: {
     usage:
-      "mdmem add --type <type> --name <name> --description <text> [--body <text>] [--force]",
+      "mdmem add --type <type> --name <name> --description <text> [--body <text>] [--force] [--json]",
     about:
       "Save a memory and add its pointer to the index. The body comes from --body, or from stdin when it is piped. With no store yet, the first save creates the home store, ~/.mdmem/<key>, and says so; mdmem store local moves it into the project.",
     sections: [
@@ -305,6 +317,10 @@ const PAGES: Record<string, CommandPage> = {
           ],
           ["--body <text>", "The memory's body, instead of stdin"],
           ["--force", "Overwrite the memory with that name"],
+          jsonRow(
+            "mdmem.add/1",
+            "the memory's file, and under created the store this save created, or null"
+          ),
         ],
       },
     ],
@@ -322,14 +338,18 @@ const PAGES: Record<string, CommandPage> = {
     exits: ["refused", "conflict", "failed"],
   },
   read: {
-    usage: "mdmem read <name>",
+    usage: "mdmem read <name> [--json]",
     about:
-      "Print one memory, by its name or <name>.md. mdmem read MEMORY.md prints the index.",
+      "Print one memory, by its name or <name>.md. mdmem read MEMORY.md prints the index. It writes nothing: when the store has no index, it says so and names mdmem reindex, the command that builds one.",
+    sections: [
+      jsonOption("mdmem.read/1", "the document's content and version"),
+    ],
     example: "mdmem read use-bun",
     refuses: [
       NO_NAME_GIVEN,
       NO_STORE,
       "no memory has that name",
+      "the name is MEMORY.md and the store has no index",
       "the path leads outside the store",
     ],
     exits: ["not-found", "failed"],
@@ -395,17 +415,21 @@ const PAGES: Record<string, CommandPage> = {
     exits: ["failed"],
   },
   reindex: {
-    usage: "mdmem reindex",
+    usage: "mdmem reindex [--json]",
     about:
       "Bring the index up to date with the memories, keeping its lines that are not pointers. Run it after editing a memory by hand. A memory that does not parse keeps the pointer it has and is named in a warning.",
+    sections: [
+      jsonOption("mdmem.reindex/1", "the index it wrote, and the warnings"),
+    ],
     example: "mdmem reindex",
     refuses: [NO_STORE],
     exits: ["not-found", "failed"],
   },
   path: {
-    usage: "mdmem path",
+    usage: "mdmem path [--json]",
     about:
       "Print the absolute path of the project's store, home or local. It finds the store from any folder of the project, as the other commands do; mdmem store also names the placement.",
+    sections: [jsonOption("mdmem.path/1", "the store's placement and dir")],
     example: 'cd "$(mdmem path)"',
     refuses: [NO_STORE],
     exits: ["not-found", "failed"],
@@ -439,9 +463,15 @@ const PAGES: Record<string, CommandPage> = {
     exits: "always-0",
   },
   import: {
-    usage: "mdmem import claude-code",
+    usage: "mdmem import claude-code [--json]",
     about:
-      "Copy the memories Claude Code kept for the project into its store, creating the store when there is none, whether or not Claude Code is enabled for mdmem. A file the store already holds keeps the store's version, and Claude's other version is listed as left behind. Each run imports again: a memory deleted from the store since the last run is copied back and listed. Claude's directories are only read, and an existing store is backed up first.",
+      "Copy the memories Claude Code kept for the project into its store, creating the store when there is none, whether or not Claude Code is enabled for mdmem. A file the store already holds keeps the store's version, and Claude's other version is listed as left behind. Each run imports again: a memory deleted from the store since the last run is copied back and listed. Claude's directories are only read, and an existing store is backed up first. A last line, → <command>, names each command left to run: mdmem consolidate when memories from more than one place were merged, and mdmem enable claude-code while Claude Code is not enabled.",
+    sections: [
+      jsonOption(
+        "mdmem.import/1",
+        "what it copied, renamed, left behind and skipped, and the commands left to run in next"
+      ),
+    ],
     example: "mdmem import claude-code",
     refuses: [
       "an agent other than claude-code, the only one that keeps memories of its own per project",
@@ -449,7 +479,7 @@ const PAGES: Record<string, CommandPage> = {
     exits: ["failed"],
   },
   store: {
-    usage: "mdmem store [local | home | list [--json]]",
+    usage: "mdmem store [local | home | list] [--json]",
     about:
       "Show or change where the project's store lives. With no argument, print its placement and path, or the home store the first save creates. The home store, ~/.mdmem/<key>, is the default; the local store, .mdmem/ at the project's root, is for a team that commits it. Agents use the local store whenever it exists. When git does not ignore the local store, store local ends with → git add .mdmem.",
     sections: [
@@ -468,14 +498,13 @@ const PAGES: Record<string, CommandPage> = {
         ],
       },
       jsonOption(
-        "mdmem.store.list/1",
-        "the home stores in items. Only list takes it"
+        "mdmem.store/1, mdmem.store.local/1, mdmem.store.home/1 or mdmem.store.list/1 by argument",
+        "for list, the home stores in items; otherwise the store's placement and dir, what local or home changed, and the commands left to run in next"
       ),
     ],
     example: "mdmem store local",
     refuses: [
       "the argument is not local, home or list",
-      "--json with no argument, or one other than list",
       "the destination already holds memories: the refusal names the other store and how to fold it in",
       "store local in the home directory, where ~/.mdmem holds the home stores",
       "store local in a repository whose git directory is not named .git (a bare x.git, a worktree of one, --separate-git-dir), where .mdmem would sit inside that git directory",

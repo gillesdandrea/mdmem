@@ -437,10 +437,10 @@ describe("mcp server", () => {
     });
   });
 
-  test("memory_read reads the index at MEMORY.md, creating it when missing", async () => {
+  test("memory_read reads the index at MEMORY.md", async () => {
     await withServer(async ({ client, store }) => {
       await store.create("note.md", memory("note", "x"));
-      await store.remove("MEMORY.md");
+      await reindex(store);
       const read = await client.callTool({
         name: "memory_read",
         arguments: { path: "MEMORY.md" },
@@ -448,6 +448,22 @@ describe("mcp server", () => {
       expect(read.isError).toBeFalsy();
       expect(textOf(read)).toContain("- [note](note.md) — About note\n");
       expect(versionOfResult(read)).toBe(await store.version("MEMORY.md"));
+    });
+  });
+
+  test("memory_read of a missing index says there is none, names mdmem reindex, and creates nothing", async () => {
+    await withServer(async ({ client, store }) => {
+      await store.create("note.md", memory("note", "x"));
+      await store.remove("MEMORY.md");
+      const read = await client.callTool({
+        name: "memory_read",
+        arguments: { path: "MEMORY.md" },
+      });
+      expect(read.isError).toBe(true);
+      expect(textOf(read)).toBe(
+        `The store ${store.root} has no index, MEMORY.md. Run \`mdmem reindex\` to build it.`
+      );
+      expect(store.exists("MEMORY.md")).toBe(false);
     });
   });
 

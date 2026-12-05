@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.read/1",
+  "title": "mdmem read --json",
+  "description": "One memory, or the index. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.read/1" },
+    "store": { "type": "string", "description": "The store's directory." },
+    "file": {
+      "type": "string",
+      "description": "The document's file in the store, such as uses-bun.md or MEMORY.md."
+    },
+    "content": { "type": "string" },
+    "version": {
+      "type": "string",
+      "description": "The version token that memory_write and memory_delete take as if_version."
+    },
+    "next": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["schema", "store", "file", "content", "version", "next"],
+  "additionalProperties": false
+}

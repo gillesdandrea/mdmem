@@ -14,6 +14,7 @@ import { join, relative } from "node:path";
 
 import type { AdapterContext } from "../src/adapters/adapter.ts";
 import { claudeProjectDir } from "../src/core/import.ts";
+import { git } from "./git-fixture.ts";
 
 /**
  * The CLI's results as JSON and their next steps (brick CLI convention, rules C3
@@ -199,11 +200,22 @@ describe("shape files (C4, C7)", () => {
     const listed = await readdir(SHAPES);
     const files = listed.toSorted();
     expect(files).toEqual([
+      "mdmem.add.1.json",
+      "mdmem.disable.1.json",
       "mdmem.doctor.1.json",
+      "mdmem.enable.1.json",
+      "mdmem.import.1.json",
       "mdmem.list.1.json",
+      "mdmem.path.1.json",
+      "mdmem.read.1.json",
+      "mdmem.reindex.1.json",
       "mdmem.search.1.json",
+      "mdmem.setup.1.json",
       "mdmem.status.1.json",
+      "mdmem.store.1.json",
+      "mdmem.store.home.1.json",
       "mdmem.store.list.1.json",
+      "mdmem.store.local.1.json",
     ]);
     const shapes = await Promise.all(
       files.map(
@@ -233,23 +245,44 @@ describe("shape files (C4, C7)", () => {
 });
 
 describe("help documents --json where it is accepted (E5)", () => {
-  test("the pages of status, doctor, list, search and store list --json and its schema id", () => {
-    for (const [command, schema] of [
+  test("each page of a command that prints a result gives --json in its usage and options, with each schema id", () => {
+    for (const [command, ...schemas] of [
       ["status", "mdmem.status/1"],
       ["doctor", "mdmem.doctor/1"],
       ["list", "mdmem.list/1"],
       ["search", "mdmem.search/1"],
-      ["store", "mdmem.store.list/1"],
+      [
+        "store",
+        "mdmem.store/1",
+        "mdmem.store.local/1",
+        "mdmem.store.home/1",
+        "mdmem.store.list/1",
+      ],
+      ["add", "mdmem.add/1"],
+      ["read", "mdmem.read/1"],
+      ["path", "mdmem.path/1"],
+      ["reindex", "mdmem.reindex/1"],
+      ["import", "mdmem.import/1"],
+      ["enable", "mdmem.enable/1"],
+      ["disable", "mdmem.disable/1"],
+      ["setup", "mdmem.setup/1"],
     ]) {
       const page = run(command ?? "", "--help").out;
-      expect([command, page]).toEqual([
+      const [usage = ""] = page.split("\n");
+      expect([command, usage]).toEqual([
         command,
-        expect.stringMatching(/\nOptions:\n {2}--json +\S/u),
+        expect.stringContaining("--json"),
       ]);
       expect([command, page]).toEqual([
         command,
-        expect.stringContaining(schema ?? ""),
+        expect.stringMatching(/\nOptions:\n(?:.*\n)*? {2}--json {2,}\S/u),
       ]);
+      for (const schema of schemas) {
+        expect([command, page]).toEqual([
+          command,
+          expect.stringContaining(schema ?? ""),
+        ]);
+      }
     }
   });
 
@@ -270,6 +303,401 @@ describe("list writes nothing (F1)", () => {
       `The store ${store} has no index, MEMORY.md.\n→ mdmem reindex\n`
     );
     expect(await checksum(store)).toBe(before);
+  });
+});
+
+describe("read writes nothing (F1)", () => {
+  test("read MEMORY.md without an index says there is none, names mdmem reindex, and leaves the store as it was", async () => {
+    const store = await storeWithoutIndex();
+    const before = await checksum(store);
+    const read = run("read", "MEMORY.md");
+    expect(read.code).toBe(3);
+    expect(read.out).toBe("");
+    expect(read.err).toBe(
+      `mdmem: The store ${store} has no index, MEMORY.md\nhint: Run \`mdmem reindex\` to build it.\n`
+    );
+    expect(await checksum(store)).toBe(before);
+  });
+});
+
+describe("read --json", () => {
+  test("gives the memory's file, content and version, and the store that answered", async () => {
+    const store = await storeWithoutIndex();
+    const { code, json } = await runJson("mdmem.read/1", "read", "uses-bun");
+    expect(code).toBe(0);
+    expect(json).toEqual({
+      schema: "mdmem.read/1",
+      store,
+      file: "uses-bun.md",
+      content:
+        "---\nname: uses-bun\ndescription: Run scripts with bun\nmetadata:\n  type: project\n---\n\nUse bun.\n",
+      version: expect.stringMatching(/^\S+$/u),
+      next: [],
+    });
+  });
+
+  test("without an index, read MEMORY.md is an error in JSON on stderr, and writes nothing", async () => {
+    const store = await storeWithoutIndex();
+    const before = await checksum(store);
+    const read = run("read", "MEMORY.md", "--json");
+    expect(read.code).toBe(3);
+    expect(read.out).toBe("");
+    expect(JSON.parse(read.err)).toEqual({
+      schema: "mdmem.error/1",
+      error: {
+        code: "not-found",
+        message: `The store ${store} has no index, MEMORY.md`,
+        hint: "Run `mdmem reindex` to build it.",
+      },
+    });
+    expect(await checksum(store)).toBe(before);
+  });
+});
+
+describe("add --json", () => {
+  test("the save that creates the store says so under created", async () => {
+    const { code, json, err } = await runJson(
+      "mdmem.add/1",
+      "add",
+      "--type",
+      "user",
+      "--name",
+      "kept",
+      "--description",
+      "d",
+      "--body",
+      "b"
+    );
+    expect(code).toBe(0);
+    expect(err).toBe("");
+    const store = run("path").out.trim();
+    expect(json).toEqual({
+      schema: "mdmem.add/1",
+      store,
+      file: "kept.md",
+      created: { placement: "home", imported: [], ignored: null },
+      warnings: [],
+      next: [],
+    });
+  });
+
+  test("a save into an existing store has created null", async () => {
+    const store = await storeWithoutIndex();
+    const { json } = await runJson(
+      "mdmem.add/1",
+      "add",
+      "--type=user",
+      "--name=kept",
+      "--description=d",
+      "--body=b"
+    );
+    expect(json).toMatchObject({ store, file: "kept.md", created: null });
+  });
+});
+
+/** A Claude Code memory directory for the project, holding one memory. */
+async function claudeMemories(): Promise<string> {
+  const ctx = { env: env(), home: join(root, "home") } as AdapterContext;
+  const memories = join(claudeProjectDir(root, ctx), "memory");
+  await mkdir(memories, { recursive: true });
+  await writeFile(
+    join(memories, "from-claude.md"),
+    "---\nname: from-claude\ndescription: From Claude\nmetadata:\n  type: project\n---\n\nBody.\n"
+  );
+  return memories;
+}
+
+describe("import claude-code --json", () => {
+  test("lists what it copied, and next names consolidate and enable as the text does", async () => {
+    expect(
+      run("add", "--type=user", "--name=kept", "--description=d", "--body=b")
+        .code
+    ).toBe(0);
+    const store = run("path").out.trim();
+    const memories = await claudeMemories();
+    const { code, json, err } = await runJson(
+      "mdmem.import/1",
+      "import",
+      "claude-code"
+    );
+    expect(code).toBe(0);
+    expect(err).toBe("");
+    expect(json).toEqual({
+      schema: "mdmem.import/1",
+      store,
+      created: null,
+      sources: [memories],
+      copied: [{ file: "from-claude.md", from: memories }],
+      renamed: [],
+      left_behind: [],
+      collapsed: [],
+      skipped: [],
+      backup: expect.stringContaining("mdmem-backup-"),
+      merged: true,
+      enabled: false,
+      warnings: [],
+      next: ["mdmem consolidate", "mdmem enable claude-code"],
+    });
+  });
+
+  test("with no store and nothing to import, the store it creates is under created", async () => {
+    const { json } = await runJson("mdmem.import/1", "import", "claude-code");
+    expect(json).toMatchObject({
+      created: { placement: "home", imported: [], ignored: null },
+      sources: [],
+      copied: [],
+      backup: null,
+      merged: false,
+      next: ["mdmem enable claude-code"],
+    });
+  });
+});
+
+describe("path --json", () => {
+  test("gives the store's placement and directory", async () => {
+    const store = await storeWithoutIndex();
+    const { code, json } = await runJson("mdmem.path/1", "path");
+    expect(code).toBe(0);
+    expect(json).toEqual({
+      schema: "mdmem.path/1",
+      placement: "local",
+      dir: store,
+      next: [],
+    });
+  });
+});
+
+describe("reindex --json", () => {
+  test("names the index it wrote, with a broken memory's warning in warnings and nothing on stderr", async () => {
+    const store = await storeWithoutIndex();
+    await writeFile(join(store, "broken.md"), "no frontmatter\n");
+    const { code, json, err } = await runJson("mdmem.reindex/1", "reindex");
+    expect(code).toBe(0);
+    expect(err).toBe("");
+    expect(json).toEqual({
+      schema: "mdmem.reindex/1",
+      store,
+      file: "MEMORY.md",
+      warnings: [expect.stringMatching(/^broken\.md/u)],
+      next: [],
+    });
+    expect(await readFile(join(store, "MEMORY.md"), "utf-8")).toContain(
+      "[uses-bun](uses-bun.md)"
+    );
+  });
+});
+
+describe("store --json", () => {
+  test("with no store yet, gives the home store the first save creates, which does not exist", async () => {
+    const { code, json } = await runJson("mdmem.store/1", "store");
+    expect(code).toBe(0);
+    expect(json).toEqual({
+      schema: "mdmem.store/1",
+      placement: "home",
+      dir: expect.stringContaining(join(root, "home", ".mdmem")),
+      exists: false,
+      next: [],
+    });
+  });
+
+  test("gives the store's placement and directory", async () => {
+    const store = await storeWithoutIndex();
+    const { json } = await runJson("mdmem.store/1", "--json", "store");
+    expect(json).toEqual({
+      schema: "mdmem.store/1",
+      placement: "local",
+      dir: store,
+      exists: true,
+      next: [],
+    });
+  });
+});
+
+describe("setup --json", () => {
+  test("--dry-run reports each part it would write, and writes nothing", async () => {
+    const { code, json, err } = await runJson(
+      "mdmem.setup/1",
+      "setup",
+      "claude",
+      "--dry-run"
+    );
+    expect(code).toBe(0);
+    expect(err).toBe("");
+    expect(json).toEqual({
+      schema: "mdmem.setup/1",
+      mode: "install",
+      scope: "global",
+      dry_run: true,
+      outcome: "ok",
+      agents: [
+        {
+          name: "claude",
+          title: "Claude Code",
+          parts: [
+            {
+              part: "hooks",
+              status: "created",
+              files: [
+                join(root, "claude-config", "settings.json"),
+                join(root, "claude-config", ".claude.json"),
+              ],
+              done: true,
+              changes: true,
+            },
+            {
+              part: "skill",
+              status: "created",
+              files: [
+                join(root, "claude-config", "skills", "mdmem", "SKILL.md"),
+              ],
+              done: true,
+              changes: true,
+            },
+          ],
+          notes: [],
+          warnings: [],
+        },
+      ],
+      snippet: null,
+      next: [],
+    });
+    expect(
+      await Bun.file(join(root, "claude-config", "settings.json")).exists()
+    ).toBe(false);
+  });
+
+  test("--check is a result: outdated exits 1 before setup, ok exits 0 after", async () => {
+    const before = await runJson("mdmem.setup/1", "setup", "claude", "--check");
+    expect(before.code).toBe(1);
+    expect(before.json).toMatchObject({ mode: "check", outcome: "outdated" });
+    const [missing] = before.json.agents as { parts: { status: string }[] }[];
+    expect(missing?.parts.map(({ status }) => status)).toEqual([
+      "missing",
+      "missing",
+    ]);
+    const install = await runJson("mdmem.setup/1", "setup", "claude");
+    expect(install.code).toBe(0);
+    const [installed] = install.json.agents as { notes: string[] }[];
+    expect(installed?.notes).toEqual([
+      expect.stringContaining("auto memory is now off"),
+    ]);
+    const after = await runJson("mdmem.setup/1", "setup", "claude", "--check");
+    expect(after.code).toBe(0);
+    expect(after.json).toMatchObject({
+      mode: "check",
+      outcome: "ok",
+      next: [],
+    });
+  });
+
+  test("--snippet gives the line under snippet", async () => {
+    const { json } = await runJson("mdmem.setup/1", "setup", "--snippet");
+    expect(json).toMatchObject({
+      mode: "snippet",
+      agents: [],
+      snippet: expect.stringContaining("mdmem --skill"),
+    });
+  });
+});
+
+describe("enable and disable --json", () => {
+  test("each agent's actions, notes and warnings under agents, and nothing on stderr", async () => {
+    const enable = await runJson("mdmem.enable/1", "enable", "claude-code");
+    expect(enable.code).toBe(0);
+    expect(enable.err).toBe("");
+    expect(enable.json).toMatchObject({
+      schema: "mdmem.enable/1",
+      scope: "global",
+      skipped: [],
+      next: [],
+    });
+    const [agent] = enable.json.agents as Record<string, unknown>[];
+    expect(agent).toMatchObject({
+      id: "claude-code",
+      title: "Claude Code",
+      warnings: [],
+    });
+    expect(agent?.actions).toContain(
+      join(root, "claude-config", "settings.json")
+    );
+    expect(agent?.notes).toEqual([
+      expect.stringContaining("auto memory is now off"),
+    ]);
+    const disable = await runJson("mdmem.disable/1", "disable", "claude-code");
+    expect(disable.code).toBe(0);
+    expect(disable.json).toMatchObject({
+      schema: "mdmem.disable/1",
+      scope: "global",
+      agents: [{ id: "claude-code", title: "Claude Code" }],
+      skipped: [],
+      next: [],
+    });
+  });
+});
+
+describe("store local and store home --json", () => {
+  test("store local with no store creates one; in a work tree that does not ignore it, next is git add, as the text ends", async () => {
+    git(root, "init", "-q");
+    const { code, json } = await runJson(
+      "mdmem.store.local/1",
+      "store",
+      "local"
+    );
+    expect(code).toBe(0);
+    expect(json).toEqual({
+      schema: "mdmem.store.local/1",
+      change: "created",
+      from: null,
+      placement: "local",
+      dir: join(root, ".mdmem"),
+      ignored: false,
+      imported: [],
+      warnings: [],
+      next: ["git add .mdmem"],
+    });
+  });
+
+  test("store local moves the home store, and store home moves it back", async () => {
+    expect(
+      run("add", "--type=user", "--name=kept", "--description=d", "--body=b")
+        .code
+    ).toBe(0);
+    const home = run("path").out.trim();
+    const local = await runJson("mdmem.store.local/1", "store", "local");
+    expect(local.json).toEqual({
+      schema: "mdmem.store.local/1",
+      change: "moved",
+      from: home,
+      placement: "local",
+      dir: join(root, ".mdmem"),
+      ignored: null,
+      imported: [],
+      warnings: [],
+      next: [],
+    });
+    const back = await runJson("mdmem.store.home/1", "store", "home");
+    expect(back.json).toEqual({
+      schema: "mdmem.store.home/1",
+      change: "moved",
+      from: join(root, ".mdmem"),
+      placement: "home",
+      dir: home,
+      ignored: null,
+      imported: [],
+      warnings: [],
+      next: [],
+    });
+  });
+
+  test("store home with no store changes nothing", async () => {
+    const { json } = await runJson("mdmem.store.home/1", "store", "home");
+    expect(json).toMatchObject({
+      change: "none",
+      from: null,
+      placement: "home",
+      dir: expect.stringContaining(join(root, "home", ".mdmem")),
+      next: [],
+    });
   });
 });
 
@@ -397,16 +825,8 @@ describe("store list --json", () => {
     expect(json.items).toEqual([]);
   });
 
-  test("--json on another store action is a usage error, and the action does not run", async () => {
-    const local = run("store", "local", "--json");
-    expect(local.code).toBe(2);
-    expect(await Bun.file(join(root, ".mdmem", "MEMORY.md")).exists()).toBe(
-      false
-    );
-  });
-
-  test("--json with no store action is a usage error", () => {
-    const store = run("store", "--json");
+  test("--json with an unknown store action is a usage error", () => {
+    const store = run("store", "nowhere", "--json");
     expect(store.code).toBe(2);
     expect(JSON.parse(store.err)).toMatchObject({
       error: { code: "usage" },

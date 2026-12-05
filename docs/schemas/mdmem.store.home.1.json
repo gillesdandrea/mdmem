@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.store.home/1",
+  "title": "mdmem store home --json",
+  "description": "The store moved to ~/.mdmem/<key>, or found there already. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.store.home/1" },
+    "change": {
+      "enum": ["moved", "none"],
+      "description": "moved: the local store was moved here. none: the store was home already, or there is none yet."
+    },
+    "from": {
+      "type": ["string", "null"],
+      "description": "The directory the store was moved from; null unless it was moved."
+    },
+    "placement": { "enum": ["home", "local"] },
+    "dir": {
+      "type": "string",
+      "description": "The store's absolute path; with no store yet, the home store the first save creates."
+    },
+    "ignored": {
+      "type": ["boolean", "null"],
+      "description": "Whether git ignores a local store; null for a home store, or outside a git work tree."
+    },
+    "imported": {
+      "type": "array",
+      "description": "Always empty: store home creates no store.",
+      "items": { "type": "string" }
+    },
+    "warnings": {
+      "type": "array",
+      "description": "Under --json they are here, not on stderr.",
+      "items": { "type": "string" }
+    },
+    "next": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": [
+    "schema",
+    "change",
+    "from",
+    "placement",
+    "dir",
+    "ignored",
+    "imported",
+    "warnings",
+    "next"
+  ],
+  "additionalProperties": false
+}
