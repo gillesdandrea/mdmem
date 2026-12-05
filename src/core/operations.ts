@@ -286,7 +286,7 @@ export interface DocumentPage {
 /**
  * One page of the store's memory documents, sorted by path. The store is flat, so
  * `pathPrefix` filters top-level names; `cursor` is the last path of the previous page.
- * A missing index is created first, as `readDocument` does, so the listing shows it;
+ * A missing index is created first, so the listing shows it;
  * if it can't be created, the rest is still listed.
  */
 export async function listDocuments(
@@ -346,10 +346,13 @@ export async function searchMemories(
   return { hits, warnings: broken.map(brokenProblem) };
 }
 
-/** The index text, creating it first if it doesn't exist yet. */
-export async function readIndex(store: MemoryStore): Promise<string> {
+/** The index text. Reading writes nothing (rule F1): a missing index is refused, naming the command that builds it. */
+export function readIndex(store: MemoryStore): Promise<string> {
   if (!store.exists(INDEX_FILE)) {
-    await reindex(store);
+    throw new RefusalError(
+      `The store ${store.root} has no index, ${INDEX_FILE}`,
+      { code: "not-found", hint: "Run `mdmem reindex` to build it." }
+    );
   }
   return store.view(INDEX_FILE);
 }
@@ -376,7 +379,7 @@ async function findDocument(
   return { content, version: versionOf(content) };
 }
 
-/** A memory document by its path in the store; the index is created first if it doesn't exist yet. */
+/** A memory document by its path in the store; a missing index is refused, as a missing memory is. */
 export async function readDocument(
   store: MemoryStore,
   path: string

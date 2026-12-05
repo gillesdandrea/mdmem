@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.store/1",
+  "title": "mdmem store --json",
+  "description": "Where the project's store lives. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.store/1" },
+    "placement": { "enum": ["home", "local"] },
+    "dir": {
+      "type": "string",
+      "description": "The store's absolute path; with no store yet, the home store the first save creates."
+    },
+    "exists": { "type": "boolean" },
+    "next": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["schema", "placement", "dir", "exists", "next"],
+  "additionalProperties": false
+}

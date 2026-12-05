@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.disable/1",
+  "title": "mdmem disable --json",
+  "description": "What wiring each agent lost. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.disable/1" },
+    "scope": { "enum": ["global", "project"] },
+    "agents": {
+      "type": "array",
+      "description": "The agents unwired, in the order named.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "actions": {
+            "type": "array",
+            "description": "What happened to each file, one line each, as the text prints them: a file's path, then its entries indented under it.",
+            "items": { "type": "string" }
+          },
+          "notes": {
+            "type": "array",
+            "description": "Sentences on what the change means.",
+            "items": { "type": "string" }
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Under --json they are here, not on stderr.",
+            "items": { "type": "string" }
+          }
+        },
+        "required": ["id", "title", "actions", "notes", "warnings"],
+        "additionalProperties": false
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "description": "With --all, the agents not found on this machine, by id.",
+      "items": { "type": "string" }
+    },
+    "next": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["schema", "scope", "agents", "skipped", "next"],
+  "additionalProperties": false
+}

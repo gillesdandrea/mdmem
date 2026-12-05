@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.setup/1",
+  "title": "mdmem setup --json",
+  "description": "Each agent's hooks and skill stub, as setup left or found them. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.setup/1" },
+    "mode": {
+      "enum": ["install", "remove", "check", "snippet"],
+      "description": "install by default; remove with --remove; check with --check; snippet with --snippet, which reports no agent."
+    },
+    "scope": { "enum": ["global", "project"] },
+    "dry_run": {
+      "type": "boolean",
+      "description": "With --dry-run: the report says what setup would do, and nothing was written."
+    },
+    "outcome": {
+      "enum": ["ok", "outdated"],
+      "description": "outdated only with --check, when a part is not current or no agent is found; it then exits 1."
+    },
+    "agents": {
+      "type": "array",
+      "description": "The agents named, or with none named the agents found on this machine.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The agent's name on setup's command line: claude, codex or bob."
+          },
+          "title": { "type": "string" },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": { "enum": ["hooks", "skill"] },
+                "status": {
+                  "enum": [
+                    "created",
+                    "updated",
+                    "unchanged",
+                    "removed",
+                    "current",
+                    "outdated",
+                    "missing",
+                    "foreign"
+                  ],
+                  "description": "What setup did or would do (created, updated, unchanged, removed), or with --check the part's state (current, outdated, missing). foreign: a skill named mdmem that setup did not install, left as it is."
+                },
+                "files": {
+                  "type": "array",
+                  "description": "The files holding the part, absolute or relative to the project's root.",
+                  "items": { "type": "string" }
+                },
+                "done": {
+                  "type": "boolean",
+                  "description": "Whether the part is as setup leaves it: current after an install, absent after a removal."
+                },
+                "changes": {
+                  "type": "boolean",
+                  "description": "Whether the run writes the part."
+                }
+              },
+              "required": ["part", "status", "files", "done", "changes"],
+              "additionalProperties": false
+            }
+          },
+          "notes": {
+            "type": "array",
+            "description": "What enable notes on the wiring it adds, such as Codex's review of its hooks.",
+            "items": { "type": "string" }
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Under --json they are here, not on stderr.",
+            "items": { "type": "string" }
+          }
+        },
+        "required": ["name", "title", "parts", "notes", "warnings"],
+        "additionalProperties": false
+      }
+    },
+    "snippet": {
+      "type": ["string", "null"],
+      "description": "With --snippet, the line to add to a repository's AGENTS.md; else null."
+    },
+    "next": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": [
+    "schema",
+    "mode",
+    "scope",
+    "dry_run",
+    "outcome",
+    "agents",
+    "snippet",
+    "next"
+  ],
+  "additionalProperties": false
+}

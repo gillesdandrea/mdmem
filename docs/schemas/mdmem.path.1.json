@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.path/1",
+  "title": "mdmem path --json",
+  "description": "The project's store. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.path/1" },
+    "placement": { "enum": ["home", "local"] },
+    "dir": { "type": "string", "description": "The store's absolute path." },
+    "next": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["schema", "placement", "dir", "next"],
+  "additionalProperties": false
+}

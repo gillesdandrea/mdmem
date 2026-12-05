@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.add/1",
+  "title": "mdmem add --json",
+  "description": "The memory saved. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.add/1" },
+    "store": { "type": "string", "description": "The store's directory." },
+    "file": {
+      "type": "string",
+      "description": "The memory's file, <name>.md."
+    },
+    "created": {
+      "type": ["object", "null"],
+      "description": "The store this save created; null when the store existed.",
+      "properties": {
+        "placement": { "enum": ["home", "local"] },
+        "imported": {
+          "type": "array",
+          "description": "The lines of the import that creating the store ran, as the text prints them; empty when nothing was imported.",
+          "items": { "type": "string" }
+        },
+        "ignored": {
+          "type": ["boolean", "null"],
+          "description": "Whether git ignores a local store; null for a home store, or outside a git work tree."
+        }
+      },
+      "required": ["placement", "imported", "ignored"],
+      "additionalProperties": false
+    },
+    "warnings": {
+      "type": "array",
+      "description": "The save's warnings, such as a stale index, and those of the import. Under --json they are here, not on stderr.",
+      "items": { "type": "string" }
+    },
+    "next": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["schema", "store", "file", "created", "warnings", "next"],
+  "additionalProperties": false
+}

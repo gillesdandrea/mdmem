@@ -195,11 +195,13 @@ export const ADD_OPTIONS = {
   description: { type: "string" },
   body: { type: "string" },
   force: { type: "boolean" },
+  json: { type: "boolean" },
 } as const satisfies ParseArgsOptionsConfig;
 
 export const WIRING_OPTIONS = {
   all: { type: "boolean" },
   project: { type: "boolean" },
+  json: { type: "boolean" },
 } as const satisfies ParseArgsOptionsConfig;
 
 export const SETUP_OPTIONS = {
@@ -207,6 +209,7 @@ export const SETUP_OPTIONS = {
   remove: { type: "boolean" },
   "dry-run": { type: "boolean" },
   project: { type: "boolean" },
+  json: { type: "boolean" },
   snippet: { type: "boolean" },
   mcp: { type: "boolean" },
 } as const satisfies ParseArgsOptionsConfig;
@@ -239,12 +242,12 @@ export const COMMAND_LINES = {
   },
   list: { options: JSON_OPTION, positionals: NONE },
   ls: { options: JSON_OPTION, positionals: NONE },
-  read: { options: {}, positionals: ONE },
+  read: { options: JSON_OPTION, positionals: ONE },
   edit: { options: {}, positionals: ONE },
   delete: { options: {}, positionals: ONE },
   rm: { options: {}, positionals: ONE },
   search: { options: JSON_OPTION, positionals: { min: 1, max: ANY.max } },
-  reindex: { options: {}, positionals: NONE },
+  reindex: { options: JSON_OPTION, positionals: NONE },
   doctor: { options: JSON_OPTION, positionals: NONE },
   check: { options: JSON_OPTION, positionals: NONE },
   consolidate: {
@@ -257,8 +260,8 @@ export const COMMAND_LINES = {
   disable: { options: WIRING_OPTIONS, positionals: ANY },
   status: { options: JSON_OPTION, positionals: NONE },
   store: { options: JSON_OPTION, positionals: { min: 0, max: 1 } },
-  import: { options: {}, positionals: ONE },
-  path: { options: {}, positionals: NONE },
+  import: { options: JSON_OPTION, positionals: ONE },
+  path: { options: JSON_OPTION, positionals: NONE },
   version: { options: {}, positionals: NONE },
   "--version": { options: {}, positionals: NONE },
   "-V": { options: {}, positionals: NONE },
