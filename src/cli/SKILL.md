@@ -128,11 +128,11 @@ command line still works there.
 ## JSON results and next steps
 
 With `--json`, every command whose `--help` lists it, such as `status`, `add`,
-`read` or `setup --check`, prints one JSON object on one line, its `schema`
-first, such as `mdmem.status/1`. A listing holds its entries in `items`, with
-`incomplete` and its `reason`. Every field is present, `null` when it has no
-value. A negative verdict is still a result: its `outcome`, `problems`,
-`outdated` or `not-set-up`, is the slug of the exit code.
+`delete`, `setup --check` or `--skill list`, prints one JSON object on one line,
+its `schema` first, such as `mdmem.status/1`. A listing holds its entries in
+`items`, with `incomplete` and its `reason`. Every field is present, `null` when
+it has no value. A negative verdict is still a result: its `outcome`,
+`problems`, `outdated` or `not-set-up`, is the slug of the exit code.
 
 A result that leaves work to do ends its text with `→ <command>` lines and lists
 the same commands in its JSON `next`. Run them in order, and leave to the user

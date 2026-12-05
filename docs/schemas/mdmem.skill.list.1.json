@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.skill.list/1",
+  "title": "mdmem --skill list --json",
+  "description": "The index of the guides compiled into mdmem. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.skill.list/1" },
+    "items": {
+      "type": "array",
+      "description": "One per guide, the main skill first.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": ["string", "null"],
+            "description": "The guide's topic, as mdmem --skill <topic> takes it; null for the main skill."
+          },
+          "command": {
+            "type": "string",
+            "description": "The command that prints the guide."
+          },
+          "description": {
+            "type": "string",
+            "description": "The description in the guide's frontmatter: what it covers and when to read it."
+          }
+        },
+        "required": ["topic", "command", "description"],
+        "additionalProperties": false
+      }
+    },
+    "next": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["schema", "items", "next"],
+  "additionalProperties": false
+}

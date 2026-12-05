@@ -75,6 +75,20 @@ function optionArgs(args: readonly string[]): readonly string[] {
   return end === -1 ? args : args.slice(0, end);
 }
 
+/**
+ * Refuse --json before any `--` on a command that prints no result (rule C3), as a
+ * usage error that says why: `reason` is the cause, `hint` what to run instead.
+ */
+export function refuseJson(
+  args: readonly string[],
+  reason: string,
+  hint: string
+): void {
+  if (optionArgs(args).includes("--json")) {
+    throw usage(reason, hint);
+  }
+}
+
 /** The first option in `args` that `options` does not define, as typed. */
 function unknownOption(
   args: readonly string[],
@@ -244,8 +258,8 @@ export const COMMAND_LINES = {
   ls: { options: JSON_OPTION, positionals: NONE },
   read: { options: JSON_OPTION, positionals: ONE },
   edit: { options: {}, positionals: ONE },
-  delete: { options: {}, positionals: ONE },
-  rm: { options: {}, positionals: ONE },
+  delete: { options: JSON_OPTION, positionals: ONE },
+  rm: { options: JSON_OPTION, positionals: ONE },
   search: { options: JSON_OPTION, positionals: { min: 1, max: ANY.max } },
   reindex: { options: JSON_OPTION, positionals: NONE },
   doctor: { options: JSON_OPTION, positionals: NONE },
@@ -262,11 +276,11 @@ export const COMMAND_LINES = {
   store: { options: JSON_OPTION, positionals: { min: 0, max: 1 } },
   import: { options: JSON_OPTION, positionals: ONE },
   path: { options: JSON_OPTION, positionals: NONE },
-  version: { options: {}, positionals: NONE },
-  "--version": { options: {}, positionals: NONE },
-  "-V": { options: {}, positionals: NONE },
-  "-v": { options: {}, positionals: NONE },
-  "--skill": { options: {}, positionals: { min: 0, max: 1 } },
+  version: { options: JSON_OPTION, positionals: NONE },
+  "--version": { options: JSON_OPTION, positionals: NONE },
+  "-V": { options: JSON_OPTION, positionals: NONE },
+  "-v": { options: JSON_OPTION, positionals: NONE },
+  "--skill": { options: JSON_OPTION, positionals: { min: 0, max: 1 } },
   mcp: { options: {}, positionals: NONE },
   hook: { options: { global: { type: "boolean" } }, positionals: ANY },
 } as const satisfies Record<

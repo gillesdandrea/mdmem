@@ -35,6 +35,10 @@ cd "$work/project"
 version_line=$(mdmem -V)
 [[ $version_line =~ ^mdmem\ ${version//./\\.}\ \([0-9a-f]{7,}\ [0-9]{4}-[0-9]{2}-[0-9]{2}\)$ ]] ||
   fail "-V: expected 'mdmem $version (<commit> <date>)', got: $version_line"
+# --version --json gives the same version, commit and date as the -V line.
+version_json=$(mdmem --version --json | node -p "const v = JSON.parse(require('fs').readFileSync(0, 'utf8')); \`\${v.schema} mdmem \${v.version} (\${v.commit} \${v.built})\`")
+[ "$version_json" = "mdmem.version/1 $version_line" ] ||
+  fail "--version --json: expected 'mdmem.version/1 $version_line', got: $version_json"
 mdmem help >/dev/null
 # Bare, mdmem prints its help on stderr and exits 2.
 set +e; mdmem 2>/dev/null; bare=$?; set -e

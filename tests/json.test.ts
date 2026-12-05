@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import {
   mkdir,
   mkdtemp,
@@ -201,6 +202,7 @@ describe("shape files (C4, C7)", () => {
     const files = listed.toSorted();
     expect(files).toEqual([
       "mdmem.add.1.json",
+      "mdmem.delete.1.json",
       "mdmem.disable.1.json",
       "mdmem.doctor.1.json",
       "mdmem.enable.1.json",
@@ -211,11 +213,13 @@ describe("shape files (C4, C7)", () => {
       "mdmem.reindex.1.json",
       "mdmem.search.1.json",
       "mdmem.setup.1.json",
+      "mdmem.skill.list.1.json",
       "mdmem.status.1.json",
       "mdmem.store.1.json",
       "mdmem.store.home.1.json",
       "mdmem.store.list.1.json",
       "mdmem.store.local.1.json",
+      "mdmem.version.1.json",
     ]);
     const shapes = await Promise.all(
       files.map(
@@ -260,12 +264,15 @@ describe("help documents --json where it is accepted (E5)", () => {
       ],
       ["add", "mdmem.add/1"],
       ["read", "mdmem.read/1"],
+      ["delete", "mdmem.delete/1"],
       ["path", "mdmem.path/1"],
       ["reindex", "mdmem.reindex/1"],
       ["import", "mdmem.import/1"],
       ["enable", "mdmem.enable/1"],
       ["disable", "mdmem.disable/1"],
       ["setup", "mdmem.setup/1"],
+      ["version", "mdmem.version/1"],
+      ["--skill", "mdmem.skill.list/1"],
     ]) {
       const page = run(command ?? "", "--help").out;
       const [usage = ""] = page.split("\n");
@@ -484,6 +491,145 @@ describe("reindex --json", () => {
     expect(await readFile(join(store, "MEMORY.md"), "utf-8")).toContain(
       "[uses-bun](uses-bun.md)"
     );
+  });
+});
+
+describe("delete --json", () => {
+  test("names the memory it deleted, with a broken memory's warning in warnings and nothing on stderr", async () => {
+    const store = await storeWithoutIndex();
+    await writeFile(join(store, "broken.md"), "no frontmatter\n");
+    const { code, json, err } = await runJson(
+      "mdmem.delete/1",
+      "delete",
+      "uses-bun"
+    );
+    expect(code).toBe(0);
+    expect(err).toBe("");
+    expect(json).toEqual({
+      schema: "mdmem.delete/1",
+      store,
+      file: "uses-bun.md",
+      warnings: [expect.stringMatching(/^broken\.md/u)],
+      next: [],
+    });
+    expect(existsSync(join(store, "uses-bun.md"))).toBe(false);
+  });
+
+  test("rm takes --json too, and a missing memory is an error in JSON on stderr", async () => {
+    await storeWithoutIndex();
+    const missing = run("rm", "nope", "--json");
+    expect(missing.code).toBe(3);
+    expect(missing.out).toBe("");
+    expect(JSON.parse(missing.err)).toMatchObject({
+      schema: "mdmem.error/1",
+      error: { code: "not-found" },
+    });
+  });
+});
+
+describe("version --json", () => {
+  test("gives package.json's version; run from source, the commit and build date are null", async () => {
+    const { version } = JSON.parse(
+      await readFile(join(import.meta.dir, "..", "package.json"), "utf-8")
+    ) as { version: string };
+    const commands = ["version", "--version", "-V"];
+    const results = await Promise.all(
+      commands.map((command) => runJson("mdmem.version/1", command))
+    );
+    for (const [i, { code, json }] of results.entries()) {
+      expect([commands[i], code, json]).toEqual([
+        commands[i],
+        0,
+        {
+          schema: "mdmem.version/1",
+          version,
+          commit: null,
+          built: null,
+          next: [],
+        },
+      ]);
+    }
+  });
+
+  test("--json before the flag works too, and the text line is unchanged", () => {
+    expect(JSON.parse(run("--json", "-V").out)).toMatchObject({
+      schema: "mdmem.version/1",
+    });
+    expect(run("-V").out).toMatch(/^mdmem \S+ \(unknown unknown\)\n$/u);
+  });
+});
+
+describe("--skill list --json", () => {
+  test("lists each guide's topic, command and description under items, as the text does", async () => {
+    const { code, json } = await runJson(
+      "mdmem.skill.list/1",
+      "--skill",
+      "list"
+    );
+    expect(code).toBe(0);
+    expect(json).toEqual({
+      schema: "mdmem.skill.list/1",
+      items: [
+        {
+          topic: null,
+          command: "mdmem --skill",
+          description: expect.stringMatching(/^Save and recall/u),
+        },
+        {
+          topic: "mcp",
+          command: "mdmem --skill mcp",
+          description: expect.stringMatching(/^The rules of mdmem's memory_/u),
+        },
+      ],
+      next: [],
+    });
+    const items = json.items as { command: string; description: string }[];
+    expect(run("--skill", "list").out).toBe(
+      items.map((item) => `${item.command} — ${item.description}\n`).join("")
+    );
+  });
+});
+
+describe("commands that print no result refuse --json (C3)", () => {
+  test("a guide, a consolidation prompt and an editor session are usage errors in JSON, each with its reason, and print nothing on stdout", async () => {
+    const store = await storeWithoutIndex();
+    const before = await checksum(store);
+    for (const [args, message, hint] of [
+      [
+        ["--skill"],
+        "mdmem --skill prints a guide for an agent to read, not a result, so it takes no --json",
+        "Run `mdmem --skill` without --json, or `mdmem --skill list --json` for the guides' index.",
+      ],
+      [
+        ["--skill", "mcp"],
+        "mdmem --skill prints a guide for an agent to read, not a result, so it takes no --json",
+        "Run `mdmem --skill` without --json, or `mdmem --skill list --json` for the guides' index.",
+      ],
+      [
+        ["consolidate"],
+        "mdmem consolidate prints a prompt for an agent to follow, not a result, so it takes no --json",
+        "Run `mdmem consolidate` without --json, and pass its output to an agent.",
+      ],
+      [
+        ["edit", "uses-bun"],
+        "mdmem edit opens an editor for a person at a terminal, so it takes no --json",
+        "Run `mdmem add --force --json` with the memory's fields to overwrite it without an editor.",
+      ],
+    ] as const) {
+      const result = run(...args, "--json");
+      expect([args, result.code, result.out]).toEqual([args, 2, ""]);
+      expect([args, JSON.parse(result.err)]).toEqual([
+        args,
+        { schema: "mdmem.error/1", error: { code: "usage", message, hint } },
+      ]);
+    }
+    expect(await checksum(store)).toBe(before);
+  });
+
+  test("--json after -- is the name of the memory to edit, not the flag", async () => {
+    await storeWithoutIndex();
+    const result = run("edit", "--", "--json");
+    expect(result.err).toContain('No memory document at "--json.md"');
   });
 });
 

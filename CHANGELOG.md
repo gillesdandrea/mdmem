@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stderr. `setup --check` gives `outcome` `outdated` and still exits 1.
   `store local` lists `git add .mdmem` in `next`, and `import claude-code`
   lists `mdmem consolidate` and `mdmem enable claude-code`, as their text ends.
+- **`--json` on `delete`, `version` and `--skill list`.** Their schema ids are
+  `mdmem.delete/1`, `mdmem.version/1` and `mdmem.skill.list/1`. `--version`
+  and `-V` take `--json` as `version` does; run from source, `commit` and
+  `built` are `null`. `consolidate`, `edit`, and `--skill` with a guide refuse
+  `--json` as a usage error that gives the reason: they print a prompt, open
+  an editor, or print a guide, none of which is a result. `docs/reference.md`
+  explains each.
 - **Next steps.** A result that leaves work to do ends its text with
   `→ <command>` lines and lists them in `next` under `--json`: `list` without
   an index, `doctor` and `status` findings that one mdmem command fixes,
@@ -99,6 +106,10 @@ Scripts that read mdmem's exit status or its error text see these changes:
   In a store with no index, they used to build one; now they fail with
   `not-found` (exit 3 for `read`, an error result for `memory_read`): the
   message says the store has no index, and the hint is to run `mdmem reindex`.
+- **`memory_list` writes nothing.** Listing a store's documents with no index
+  used to build one. Now it lists the memories, then a line saying the store
+  has no index, then `→ mdmem reindex`; `MEMORY.md` is no longer listed until
+  it exists.
 - **Some results gain a last line.** `mdmem status`, `doctor`, `store local`
   and `import claude-code` may end with `→ <command>` lines. The sentence that
   `import claude-code` printed when Claude Code is not enabled no longer names

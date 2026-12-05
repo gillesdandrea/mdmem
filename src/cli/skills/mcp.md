@@ -27,7 +27,9 @@ says when to save and recall, and gives the command line's verb for each tool.
   is missing, the error names `mdmem reindex`.
 - `memory_list` with `store`, `path_prefix` or `cursor` gives one line per
   document: path, size, last update. It shows no versions. A long listing ends
-  with `next cursor: <cursor>`: pass that as `cursor` for the rest.
+  with `next cursor: <cursor>`: pass that as `cursor` for the rest. Without
+  `MEMORY.md`, it still lists the memories, then says the index is missing and
+  ends with `→ mdmem reindex`, which builds it; the listing writes nothing.
 - `memory_search` stems each word of the query and matches it on its own;
   quote words to require them as a phrase. It matches frontmatter values, not
   keys. A memory that does not parse is skipped and named in a warning.

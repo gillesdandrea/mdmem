@@ -4,6 +4,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -375,15 +376,35 @@ describe("mcp server", () => {
     });
   });
 
-  test("memory_list with a store lists MEMORY.md even before it is created", async () => {
+  test("memory_list without an index lists the memories, says the index is missing, names mdmem reindex, and writes nothing (F1)", async () => {
+    await withServer(async ({ client, store, storeId }) => {
+      await store.create("a.md", "a");
+      await store.remove("MEMORY.md");
+      const { mtime: updated } = await stat(join(store.root, "a.md"));
+      const before = await readdir(store.root);
+      const list = await client.callTool({
+        name: "memory_list",
+        arguments: { store: storeId },
+      });
+      expect(list.isError).toBeFalsy();
+      expect(textOf(list)).toBe(
+        `a.md — 1 bytes — updated ${updated.toISOString()}\nThe store ${store.root} has no index, MEMORY.md.\n→ mdmem reindex`
+      );
+      expect(await readdir(store.root)).toEqual(before);
+    });
+  });
+
+  test("memory_list without an index or memories says both", async () => {
     await withServer(async ({ client, store, storeId }) => {
       await store.remove("MEMORY.md");
       const list = await client.callTool({
         name: "memory_list",
         arguments: { store: storeId },
       });
-      expect(textOf(list)).toStartWith("MEMORY.md — ");
-      expect(store.exists("MEMORY.md")).toBe(true);
+      expect(textOf(list)).toBe(
+        `No memory documents.\nThe store ${store.root} has no index, MEMORY.md.\n→ mdmem reindex`
+      );
+      expect(store.exists("MEMORY.md")).toBe(false);
     });
   });
 
