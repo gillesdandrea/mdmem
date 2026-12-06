@@ -353,8 +353,72 @@ describe("setup --help", () => {
     ]) {
       expect(page.out).toMatch(new RegExp(`^ {2}${flag} `, "mu"));
     }
-    expect(page.out).toContain("claude (or claude-code), codex, bob");
+    expect(page.out).toContain(
+      "claude, codex, bob\n  claude-code, the former name of claude, works until 1.0"
+    );
     expect(page.out).toContain("~/.agents/skills/mdmem/SKILL.md");
     expect(page.out).toContain("  1  outdated ");
+  });
+});
+
+/** `mdmem hook <agent> <part>` given `payload` on stdin, in the project with the temp home. */
+function hook(agent: string, part: string, payload: object) {
+  const { CLAUDE_CONFIG_DIR: _c, CODEX_HOME: _x, ...rest } = process.env;
+  const proc = Bun.spawnSync([process.execPath, CLI, "hook", agent, part], {
+    cwd: project,
+    env: { ...rest, HOME: home, PATH: join(tmp, "bin") },
+    stdin: Buffer.from(JSON.stringify(payload)),
+  });
+  return { out: proc.stdout.toString(), err: proc.stderr.toString() };
+}
+
+describe("the agent is claude; claude-code is its former name until 1.0", () => {
+  test("status names the agent claude in JSON, under the same schema", () => {
+    expect(run(["enable", "claude"]).code).toBe(0);
+    const json = JSON.parse(run(["status", "--json"]).out);
+    expect(json.schema).toBe("mdmem.status/1");
+    expect(json.agents.map((agent: { id: string }) => agent.id)).toEqual([
+      "claude",
+      "bob",
+      "codex",
+    ]);
+  });
+
+  test("setup still writes the hook commands under the former name, which every mdmem release runs", async () => {
+    expect(run(["setup", "claude"]).code).toBe(0);
+    const settings = await readFile(
+      join(home, ".claude", "settings.json"),
+      "utf-8"
+    );
+    for (const part of ["protocol", "index", "prompt"]) {
+      expect(settings).toContain(`"mdmem hook claude-code ${part} --global"`);
+    }
+    expect(settings).not.toContain("mdmem hook claude ");
+  });
+
+  test("hook claude prints what hook claude-code prints", () => {
+    const payload = {
+      cwd: project,
+      hook_event_name: "SessionStart",
+      source: "startup",
+    };
+    const current = hook("claude", "index", payload);
+    expect(current.out).toContain("Store: none yet");
+    expect(hook("claude-code", "index", payload)).toEqual(current);
+  });
+
+  test("import, consolidate --agent and the unknown-agent hint take claude, and claude-code too", () => {
+    for (const agent of ["claude", "claude-code"]) {
+      const imported = run(["import", agent]);
+      expect(imported.err).toBe("");
+      expect(imported.code).toBe(0);
+      expect(imported.out).toEndWith("→ mdmem enable claude\n");
+      const consolidate = run(["consolidate", "--agent", agent]);
+      expect(consolidate.err).toBe("");
+      expect(consolidate.code).toBe(0);
+    }
+    expect(run(["enable", "cursor"]).err).toBe(
+      'mdmem: unknown agent "cursor"\nhint: Name one of the known agents: claude, bob, codex.\n'
+    );
   });
 });

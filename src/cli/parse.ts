@@ -1,7 +1,9 @@
 import { parseArgs } from "node:util";
 import type { ParseArgsOptionsConfig } from "node:util";
 
-import { adapterIds, agentNames } from "../adapters/index.ts";
+import { agentNames } from "../adapters/index.ts";
+import { formerNames } from "../core/hook.ts";
+import type { HookAgent } from "../core/hook.ts";
 import { MEMORY_TYPES } from "../core/memory.ts";
 import { RefusalError } from "../core/refusal.ts";
 
@@ -25,7 +27,7 @@ export interface Positionals {
 const NONE: Positionals = { min: 0, max: 0 };
 
 /** The agent `mdmem import` imports from, the only one that keeps memories of its own per project. */
-export const IMPORTED_AGENT = "claude-code";
+export const IMPORTED_AGENT: HookAgent = "claude";
 
 /** The actions `mdmem store` takes. */
 export const STORE_ACTIONS: readonly string[] = ["local", "home", "list"];
@@ -402,7 +404,7 @@ export const COMMAND_LINES = {
   consolidate: {
     options: CONSOLIDATE_OPTIONS,
     positionals: NONE,
-    values: { agent: adapterIds() },
+    values: { agent: agentNames() },
     writes: false,
     schemas: [],
   },
@@ -448,7 +450,7 @@ export const COMMAND_LINES = {
       max: 1,
       needs: "the agent to import from",
       form: `mdmem import ${IMPORTED_AGENT}`,
-      values: [IMPORTED_AGENT],
+      values: [IMPORTED_AGENT, ...formerNames(IMPORTED_AGENT)],
     },
     writes: true,
     schemas: ["mdmem.import/1"],

@@ -22,15 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdict as `outcome` and keep their exit codes. The JSON Schema of each is in
   `docs/schemas/`.
 - **`--json` on every other command that prints a result:** `store`,
-  `store local`, `store home`, `import claude-code`, `add`, `read`, `path`,
+  `store local`, `store home`, `import claude`, `add`, `read`, `path`,
   `reindex`, `enable`, `disable` and `setup`, its `--check` included. Their
   schema ids are `mdmem.store/1`, `mdmem.store.local/1`, `mdmem.store.home/1`,
   `mdmem.import/1`, `mdmem.add/1`, `mdmem.read/1`, `mdmem.path/1`,
   `mdmem.reindex/1`, `mdmem.enable/1`, `mdmem.disable/1` and `mdmem.setup/1`.
   Under `--json` a command's warnings are fields of the object, not lines on
   stderr. `setup --check` gives `outcome` `outdated` and still exits 1.
-  `store local` lists `git add .mdmem` in `next`, and `import claude-code`
-  lists `mdmem consolidate` and `mdmem enable claude-code`, as their text ends.
+  `store local` lists `git add .mdmem` in `next`, and `import claude`
+  lists `mdmem consolidate` and `mdmem enable claude`, as their text ends.
 - **`--json` on `delete`, `version` and `--skill list`.** Their schema ids are
   `mdmem.delete/1`, `mdmem.version/1` and `mdmem.skill.list/1`. `--version`
   and `-V` take `--json` as `version` does; run from source, `commit` and
@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `→ <command>` lines and lists them in `next` under `--json`: `list` without
   an index, `doctor` and `status` findings that one mdmem command fixes,
   `status` with no agent wired, `store local` with the store not ignored by
-  git, and `import claude-code` after a merge or with Claude Code not enabled.
+  git, and `import claude` after a merge or with Claude Code not enabled.
 - **`mdmem setup <agent>…`** sets up the agents named in one command: the
   hooks and the MCP server that `mdmem enable` adds, and a skill stub that
   tells the agent to run `mdmem --skill`. It prints each agent's hooks and skill as `created`,
@@ -52,8 +52,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--snippet` prints a line for a repository's `AGENTS.md`. The MCP server is
   always installed; `--mcp` is accepted and changes nothing. `mdmem enable` and
   `mdmem disable` still work.
-- **`claude` names Claude Code** in `mdmem setup`, `mdmem enable` and
-  `mdmem disable`, beside `claude-code`.
 - **`-C <dir>`** before a command runs it as if mdmem had been started in
   `<dir>`, so `mdmem -C ~/src/other status` works from any directory. A
   directory that does not exist exits 2 and names it. `hook` and `mcp` refuse
@@ -76,6 +74,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   beside `mdmem.error.1.json`, the shape of an error under `--json`.
 
 ### Changed
+
+- **Claude Code is `claude`**, as in every brick: `mdmem setup claude codex`,
+  `mdmem import claude`, `mdmem consolidate --agent claude`. Every output names
+  it `claude`: text, help, `--contract`, and the `id` field of
+  `mdmem.status/1`, `mdmem.enable/1` and `mdmem.disable/1`. A script that
+  matched `"claude-code"` there now matches `"claude"`; the schema ids keep
+  their version, since the field keeps its name and type. The hooks that
+  `setup` and `enable` write still run `mdmem hook claude-code <part>`, which
+  every release runs, so installed wiring stays current.
 
 Scripts that read mdmem's exit status or its error text see these changes:
 
@@ -121,7 +128,7 @@ Scripts that read mdmem's exit status or its error text see these changes:
   has no index, then `→ mdmem reindex`; `MEMORY.md` is no longer listed until
   it exists.
 - **Some results gain a last line.** `mdmem status`, `doctor`, `store local`
-  and `import claude-code` may end with `→ <command>` lines. The sentence that
+  and `import claude` may end with `→ <command>` lines. The sentence that
   `import claude-code` printed when Claude Code is not enabled no longer names
   the command; its last line does.
 
@@ -133,6 +140,13 @@ The MCP tool descriptions are shorter. Each holds what a call needs, and
 1,247 characters (`memory_write`'s from 1,924 to 241), and `tools/list` from
 9,664 to 6,554 bytes. IBM Bob loads every tool definition at the start of each
 session, so each Bob session saves that much.
+
+### Deprecated
+
+- **`claude-code`, the former name of `claude`**, works until 1.0 wherever
+  `claude` does: `setup`, `enable`, `disable`, `hook`, `import`,
+  `consolidate --agent` and the MCP prompt `consolidate`. Help lists it under
+  the agents.
 
 ### Removed
 

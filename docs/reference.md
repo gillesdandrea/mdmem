@@ -218,7 +218,7 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem disable <agent…> \| --all [--project] [--json]` | Remove exactly mdmem's entries from an agent's user-wide files, or with `--project` from the repository's. It leaves the store and needs none. `--all` takes the agents found on this machine. |
 | `mdmem status [--json]` | Show the store and its placement (or the home store the first save creates), the check in one line, and each agent's wiring in each scope, entry by entry (present or missing), with the warnings and notes below. A scope with no entry present is one line, `not wired`. It exits 3 when no agent is enabled in either scope (see [Exit codes and errors](#exit-codes-and-errors)). |
 | `mdmem store [local \| home \| list] [--json]` | Print the store's placement and path, move it to the other placement, or list every home store (see [Moving the store](#moving-the-store)). |
-| `mdmem import claude-code [--json]` | Import the memories Claude Code kept for the project, whether or not Claude Code is enabled, creating the store when there is none (see [Importing Claude Code's memories](#importing-claude-codes-memories)). |
+| `mdmem import claude [--json]` | Import the memories Claude Code kept for the project, whether or not Claude Code is enabled, creating the store when there is none (see [Importing Claude Code's memories](#importing-claude-codes-memories)). |
 | `mdmem path [--json]` | Print the store directory, home or local. |
 | `mdmem version [--json]` (also `--version`, `-V`) | Print `mdmem`, its version (the one the MCP server reports), then the commit and the date it was built from: `mdmem 0.4.0 (970ae99 2026-12-05)`. A build from a source tree without git prints `unknown` for the commit; mdmem run from source prints `(unknown unknown)`, and `null` for both under `--json`. |
 | `mdmem --skill [<topic> \| list [--json]]` | Print the guide for agents, a complete `SKILL.md` compiled into mdmem: when to save and recall memories, the command and the MCP tool for each task, and what to leave to the user. `mdmem --skill mcp` prints the rules of the MCP tools instead, and `mdmem --skill list` lists each guide's command with its description. An unknown topic exits 3. The guides print in any directory. |
@@ -226,8 +226,31 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem mcp` | Run the MCP server over stdio. |
 | `mdmem hook <agent> <part> [--global]` | Run by an agent's hooks, not typed by hand (see [mdmem hook](#mdmem-hook)). |
 
-Agents: `claude-code` (or `claude`), `bob`, `codex`. Memory types: `user`, `feedback`,
-`project`, `reference`.
+Agents: `claude`, `bob`, `codex` (see [Agent names](#agent-names)). Memory
+types: `user`, `feedback`, `project`, `reference`.
+
+### Agent names
+
+Claude Code is `claude`, as in every brick: `mdmem setup claude codex bob`.
+Every output names it `claude`, in text, in JSON, in help and in
+`--contract`.
+
+`claude-code`, its name up to mdmem 0.4, works until 1.0 wherever `claude`
+does: `setup`, `enable`, `disable`, `hook`, `import`, `consolidate --agent` and
+the MCP prompt `consolidate`.
+
+The hooks that `setup` and `enable` write still run
+`mdmem hook claude-code <part>`. mdmem 0.4 and earlier refuse
+`mdmem hook claude`, and a project's `.claude/settings.json` is committed and
+run by each teammate's mdmem, whatever its version. Wiring installed by any
+release stays current: `status`, `doctor` and `setup --check` report it as
+before, and `setup claude` leaves it unchanged.
+
+The JSON schemas keep their version. The field `id` (in `mdmem.status/1`,
+`mdmem.enable/1` and `mdmem.disable/1`) is still a string under the same name,
+and only its value changes, to `claude`, so the number after the slash stays
+(see [JSON results](#json-results)). A script that matched `"claude-code"`
+matches `"claude"` now.
 
 Every command but `hook` and `mcp` takes `-C <dir>` before it, and then runs
 as if mdmem had been started in `<dir>`: `mdmem -C ~/src/other status` shows
@@ -301,7 +324,7 @@ warnings go into the object instead of stderr:
 | `mdmem store local --json` | `mdmem.store.local/1` | [docs/schemas/mdmem.store.local.1.json](schemas/mdmem.store.local.1.json) |
 | `mdmem store home --json` | `mdmem.store.home/1` | [docs/schemas/mdmem.store.home.1.json](schemas/mdmem.store.home.1.json) |
 | `mdmem store list --json` | `mdmem.store.list/1` | [docs/schemas/mdmem.store.list.1.json](schemas/mdmem.store.list.1.json) |
-| `mdmem import claude-code --json` | `mdmem.import/1` | [docs/schemas/mdmem.import.1.json](schemas/mdmem.import.1.json) |
+| `mdmem import claude --json` | `mdmem.import/1` | [docs/schemas/mdmem.import.1.json](schemas/mdmem.import.1.json) |
 | `mdmem enable <agent…> --json` | `mdmem.enable/1` | [docs/schemas/mdmem.enable.1.json](schemas/mdmem.enable.1.json) |
 | `mdmem disable <agent…> --json` | `mdmem.disable/1` | [docs/schemas/mdmem.disable.1.json](schemas/mdmem.disable.1.json) |
 | `mdmem setup ... --json` | `mdmem.setup/1` | [docs/schemas/mdmem.setup.1.json](schemas/mdmem.setup.1.json) |
@@ -393,14 +416,14 @@ The store /home/me/app/.mdmem has no index, MEMORY.md.
 | Command | Next step | When |
 |---|---|---|
 | `mdmem list` | `mdmem reindex` | the store has no index |
-| `mdmem doctor` | the fix, such as `mdmem reindex` or `mdmem enable claude-code` | a problem's whole fix is one mdmem command |
+| `mdmem doctor` | the fix, such as `mdmem reindex` or `mdmem enable claude` | a problem's whole fix is one mdmem command |
 | `mdmem status` | `mdmem setup <agent>…` | no agent is wired |
 | `mdmem status` | each problem's fix, as for `doctor` | a problem's whole fix is one mdmem command |
 | `mdmem status` | `mdmem doctor` | some problem's fix takes more than one command |
 | `mdmem status` | `mdmem consolidate --from <home store>` | a local store hides a home store that holds memories |
 | `mdmem store local` | `git add .mdmem` | git does not ignore the local store |
-| `mdmem import claude-code` | `mdmem consolidate` | memories from more than one place were merged |
-| `mdmem import claude-code` | `mdmem enable claude-code` | Claude Code is not enabled |
+| `mdmem import claude` | `mdmem consolidate` | memories from more than one place were merged |
+| `mdmem import claude` | `mdmem enable claude` | Claude Code is not enabled |
 
 ### mdmem doctor
 
@@ -443,7 +466,7 @@ notes are its only findings.
 | Codex CLI | `~/.agents/skills/mdmem/SKILL.md` | `.agents/skills/mdmem/SKILL.md` |
 | IBM Bob | `~/.bob/skills/mdmem/SKILL.md` | `.bob/skills/mdmem/SKILL.md` |
 
-Agents are named `claude` (or `claude-code`), `codex` and `bob`, separated by
+Agents are named `claude`, `codex` and `bob`, separated by
 spaces. `setup` acts only on the agents named, and so do `--remove` and
 `--dry-run`. With none named, they exit 2 (`usage`) and list the agents found
 on this machine, by their command on PATH or their config directory:
@@ -567,7 +590,7 @@ mdmem server.
 ### mdmem hook
 
 `mdmem hook <agent> <part>` is what the agents' hooks run. `<agent>` is
-`claude-code`, `bob` or `codex`. `<part>` is one of:
+`claude`, `bob` or `codex`, or `claude-code`, the name the hooks that `setup` and `enable` write give Claude Code (see [Agent names](#agent-names)). `<part>` is one of:
 
 - `protocol`: the memory protocol.
 - `index`: a line naming the store's placement and absolute path
@@ -858,7 +881,7 @@ The rest are `status` lines only, because they are your choice, depend on where
 
 ## Claude Code
 
-`mdmem enable claude-code` merges these entries into Claude Code's files,
+`mdmem enable claude` merges these entries into Claude Code's files,
 leaving their other keys, and their order and indentation, as they were. The
 global scope writes your user settings, `~/.claude/settings.json`, and your
 user config, `~/.claude.json` (both in `$CLAUDE_CONFIG_DIR` when it is set).
@@ -880,7 +903,7 @@ user config, `~/.claude.json` (both in `$CLAUDE_CONFIG_DIR` when it is set).
   at the top level of `~/.claude.json` (Claude Code's user-scope servers), or
   in `.mcp.json`.
 
-`mdmem disable claude-code` (with `--project` for the repository's files)
+`mdmem disable claude` (with `--project` for the repository's files)
 removes exactly these entries, along with an object or array they leave empty
 (an empty `"permissions": {}` you had before goes too), and deletes a file that
 held nothing else. The imported memories stay in the store. `mdmem status`
@@ -927,13 +950,13 @@ delete the store does not bring back memories you had deleted. Delete the
 marker to import again the next time a store is created. An existing store gets
 no import.
 
-`mdmem import claude-code` runs the same import on demand, whether or not
+`mdmem import claude` runs the same import on demand, whether or not
 Claude Code is enabled. It creates the store when there is none, then merges
 into it as described above: the store's version of a file wins, and an existing
 store is backed up first. It imports on every run and ignores the marker, so a
 memory you deleted from the store comes back, listed under "Copied into the
 store". When Claude Code is not enabled, it keeps saving to its own memory, so
-the command ends by suggesting `mdmem enable claude-code`.
+the command ends by suggesting `mdmem enable claude`.
 
 ### Trust, subdirectories and server approval
 
@@ -1121,7 +1144,7 @@ about the project.
 
 Claude Code's auto memory is different. It holds facts the agent saves
 deliberately, in the store's own format, and so competes with the store.
-`mdmem enable claude-code` turns it off and imports its memories once, when the
+`mdmem enable claude` turns it off and imports its memories once, when the
 store is created.
 [ADR 0003](adr/0003-one-store-per-project-injected-by-hooks.md) records both
 decisions.
@@ -1211,7 +1234,7 @@ instruction files, which it flags but never edits. The text lives in
 **`--agent`** (the prompt's `agent` argument over MCP) makes the prompt tell
 the agent where its past sessions of the project are and how to search them:
 
-- `claude-code`: the `.jsonl` files in the project's directory under
+- `claude`: the `.jsonl` files in the project's directory under
   `$CLAUDE_CONFIG_DIR/projects/` (`~/.claude/projects/` when unset), one per
   session. The directory is named `$CLAUDE_CODE_PROJECT_DIR_NAME` when that is
   set, as Claude Code names it.

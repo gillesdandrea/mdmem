@@ -64,7 +64,10 @@ mdmem setup claude >/dev/null
 expect_contains "setup stub" "$(cat "$HOME/.claude/skills/mdmem/SKILL.md")" "description: Save and recall"
 mdmem setup claude --check >/dev/null || fail "setup --check: expected exit 0 after setup"
 payload='{"session_id":"smoke","hook_event_name":"SessionStart","source":"startup","cwd":"'"$PWD"'"}'
-expect_contains "hook index" "$(printf '%s\n' "$payload" | mdmem hook claude-code index)" "from-stdin.md"
+expect_contains "hook index" "$(printf '%s\n' "$payload" | mdmem hook claude index)" "from-stdin.md"
+# The command the hooks setup writes run, under Claude Code's former name (claude-code until 1.0).
+expect_contains "setup hook command" "$(cat "$HOME/.claude/settings.json")" "mdmem hook claude-code index --global"
+expect_contains "hook former name" "$(printf '%s\n' "$payload" | mdmem hook claude-code index)" "from-stdin.md"
 init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}'
 answer=$(printf '%s\n' "$init" | mdmem mcp 2>/dev/null)
 expect_contains "mcp initialize" "$answer" "\"serverInfo\":{\"name\":\"mdmem\",\"version\":\"$version\"}"

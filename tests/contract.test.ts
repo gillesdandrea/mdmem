@@ -287,7 +287,7 @@ describe("the contract says which commands take -C and which values their argume
   });
 
   test("a command accepts each value it lists for its arguments, and refuses another", () => {
-    const agents = ["claude-code", "bob", "codex", "claude"];
+    const agents = ["claude", "bob", "codex", "claude-code"];
     const of = contract();
     const listed = Object.fromEntries(
       of.commands
@@ -299,7 +299,7 @@ describe("the contract says which commands take -C and which values their argume
       enable: agents,
       disable: agents,
       store: ["local", "home", "list"],
-      import: ["claude-code"],
+      import: ["claude", "claude-code"],
       "--skill": ["list", "mcp"],
     });
     for (const [name, values] of Object.entries(listed)) {
@@ -565,7 +565,7 @@ const SAMPLES: Record<string, Sample> = {
   store: { args: ["store", "home"] },
   import: {
     prepare: (dir) => rm(join(dir, ".mdmem"), { recursive: true }),
-    args: ["import", "claude-code"],
+    args: ["import", "claude"],
   },
   path: { args: ["path"] },
   version: { args: ["version"] },

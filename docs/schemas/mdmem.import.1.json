@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "mdmem.import/1",
-  "title": "mdmem import claude-code --json",
+  "title": "mdmem import claude --json",
   "description": "What the import of Claude Code's memories did. Every field is present; a field with no value is null.",
   "type": "object",
   "properties": {
@@ -107,7 +107,7 @@
     },
     "next": {
       "type": "array",
-      "description": "mdmem consolidate when memories were merged, then mdmem enable claude-code when Claude Code is not enabled.",
+      "description": "mdmem consolidate when memories were merged, then mdmem enable claude when Claude Code is not enabled.",
       "items": { "type": "string" }
     }
   },

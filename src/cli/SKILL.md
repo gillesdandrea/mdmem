@@ -100,7 +100,7 @@ Run these when the user asks for them:
   no `memory_*` tools, tell the user that `mdmem setup <agent>` installs them.
 - `mdmem store local` and `mdmem store home` move the store into the repository
   or out of it.
-- `mdmem import claude-code` copies Claude Code's own memories into the store.
+- `mdmem import claude` copies Claude Code's own memories into the store.
 - `mdmem consolidate` prints a prompt for a pass that merges, corrects and
   prunes the whole store. Asked for a consolidation, follow that prompt, or the
   MCP prompt `consolidate`.

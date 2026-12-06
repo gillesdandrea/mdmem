@@ -349,19 +349,19 @@ describe("import claude-code --json", () => {
       merged: true,
       enabled: false,
       warnings: [],
-      next: ["mdmem consolidate", "mdmem enable claude-code"],
+      next: ["mdmem consolidate", "mdmem enable claude"],
     });
   });
 
   test("with no store and nothing to import, the store it creates is under created", async () => {
-    const { json } = await runJson("mdmem.import/1", "import", "claude-code");
+    const { json } = await runJson("mdmem.import/1", "import", "claude");
     expect(json).toMatchObject({
       created: { placement: "home", imported: [], ignored: null },
       sources: [],
       copied: [],
       backup: null,
       merged: false,
-      next: ["mdmem enable claude-code"],
+      next: ["mdmem enable claude"],
     });
   });
 });
@@ -654,7 +654,7 @@ describe("setup --json", () => {
 
 describe("enable and disable --json", () => {
   test("each agent's actions, notes and warnings under agents, and nothing on stderr", async () => {
-    const enable = await runJson("mdmem.enable/1", "enable", "claude-code");
+    const enable = await runJson("mdmem.enable/1", "enable", "claude");
     expect(enable.code).toBe(0);
     expect(enable.err).toBe("");
     expect(enable.json).toMatchObject({
@@ -665,7 +665,7 @@ describe("enable and disable --json", () => {
     });
     const [agent] = enable.json.agents as Record<string, unknown>[];
     expect(agent).toMatchObject({
-      id: "claude-code",
+      id: "claude",
       title: "Claude Code",
       warnings: [],
     });
@@ -675,12 +675,12 @@ describe("enable and disable --json", () => {
     expect(agent?.notes).toEqual([
       expect.stringContaining("auto memory is now off"),
     ]);
-    const disable = await runJson("mdmem.disable/1", "disable", "claude-code");
+    const disable = await runJson("mdmem.disable/1", "disable", "claude");
     expect(disable.code).toBe(0);
     expect(disable.json).toMatchObject({
       schema: "mdmem.disable/1",
       scope: "global",
-      agents: [{ id: "claude-code", title: "Claude Code" }],
+      agents: [{ id: "claude", title: "Claude Code" }],
       skipped: [],
       next: [],
     });
@@ -941,7 +941,7 @@ describe("doctor gives its verdict as a result (D5, D7)", () => {
 });
 
 describe("import claude-code names what is left to do (C6)", () => {
-  test("memories merged into a store that held some: → mdmem consolidate, then → mdmem enable claude-code", async () => {
+  test("memories merged into a store that held some: → mdmem consolidate, then → mdmem enable claude", async () => {
     const add = run(
       "add",
       "--type",
@@ -962,7 +962,7 @@ describe("import claude-code names what is left to do (C6)", () => {
     const imported = run("import", "claude-code");
     expect(imported.code).toBe(0);
     expect(imported.out).toEndWith(
-      "\n→ mdmem consolidate\n→ mdmem enable claude-code\n"
+      "\n→ mdmem consolidate\n→ mdmem enable claude\n"
     );
   });
 });
@@ -988,7 +988,7 @@ describe("status --json", () => {
       next: ["mdmem setup <agent>…", "mdmem reindex"],
     });
     expect((json.agents as { id: string }[]).map(({ id }) => id)).toEqual([
-      "claude-code",
+      "claude",
       "bob",
       "codex",
     ]);
@@ -1020,9 +1020,9 @@ describe("status --json", () => {
     wiredSettings.hooks = {};
     await writeFile(settings, JSON.stringify(wiredSettings));
     const status = run("status");
-    expect(status.out).toEndWith("\n→ mdmem enable claude-code\n");
+    expect(status.out).toEndWith("\n→ mdmem enable claude\n");
     const { json } = await runJson("mdmem.status/1", "status");
-    expect(json.next).toEqual(["mdmem enable claude-code"]);
+    expect(json.next).toEqual(["mdmem enable claude"]);
   });
 
   test("a problem whose fix is not one mdmem command names mdmem doctor", async () => {

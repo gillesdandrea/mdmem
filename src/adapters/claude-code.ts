@@ -57,7 +57,7 @@ import {
 } from "./json-config.ts";
 import type { JsonConfigFile, JsonEntry, JsonObject } from "./json-config.ts";
 
-const ID = "claude-code";
+const ID = "claude";
 const TITLE = "Claude Code";
 
 // Claude Code is wired in either scope (ADR 0004): its auto memory off, two
