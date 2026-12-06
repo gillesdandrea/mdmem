@@ -66,7 +66,7 @@ mdmem keeps the index up to date from the memories, so you shape it through them
 
 Keep the whole index under about {{index_max_chars}} characters, the size a
 session-start hook can inject; a save warns as it nears that limit, and
-`memory_check` (or `mdmem check`) reports an index over it.
+`memory_check` (or `mdmem doctor`) reports an index over it.
 
 - Shorten any description longer than one short line, and move the detail into
   its body

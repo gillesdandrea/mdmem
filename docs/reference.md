@@ -212,7 +212,7 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem search [--json] <word>...` | Find the memories whose name, description, headings or body hold the words of the query, best match first. The arguments are the words, quoted or not. Each word is stemmed and matched on its own; quote text to require it as an exact phrase; common function words are ignored. |
 | `mdmem reindex [--json]` | Bring `MEMORY.md` up to date with the memories, keeping its other lines. |
 | `mdmem consolidate [--agent <agent>] [--from <dir>]` | Print the consolidation prompt. `--agent` points it at that agent's past sessions of the project, `--from` at a second store to fold in (see [Consolidation](#consolidation)). |
-| `mdmem doctor [--json]` (alias `check`) | Check the store and the agents' wiring in both scopes, and exit 1 on a problem (see [mdmem doctor](#mdmem-doctor)). |
+| `mdmem doctor [--json]` | Check the store and the agents' wiring in both scopes, and exit 1 on a problem (see [mdmem doctor](#mdmem-doctor)). |
 | `mdmem setup <agent>… [--project] [--check \| --remove \| --dry-run \| --snippet] [--mcp] [--json]` | Install the hooks, the MCP server and a skill stub in the agents named. It reports each part as created, updated, unchanged or foreign (see [setup](#setup)). |
 | `mdmem enable <agent…> \| --all [--project] [--json]` | Wire an agent in its user-wide files (the global scope), or with `--project` in the repository's files. It creates no store, and running it again changes nothing. `--all` wires the agents found on this machine (see [enable and disable](#enable-and-disable)). |
 | `mdmem disable <agent…> \| --all [--project] [--json]` | Remove exactly mdmem's entries from an agent's user-wide files, or with `--project` from the repository's. It leaves the store and needs none. `--all` takes the agents found on this machine. |
@@ -220,7 +220,7 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem store [local \| home \| list] [--json]` | Print the store's placement and path, move it to the other placement, or list every home store (see [Moving the store](#moving-the-store)). |
 | `mdmem import claude-code [--json]` | Import the memories Claude Code kept for the project, whether or not Claude Code is enabled, creating the store when there is none (see [Importing Claude Code's memories](#importing-claude-codes-memories)). |
 | `mdmem path [--json]` | Print the store directory, home or local. |
-| `mdmem version [--json]` (also `--version`, `-V`) | Print `mdmem`, its version (the one the MCP server reports), then the commit and the date it was built from: `mdmem 0.4.0 (970ae99 2026-12-05)`. A build from a source tree without git prints `unknown` for the commit; mdmem run from source prints `(unknown unknown)`, and `null` for both under `--json`. `-v` still works until 1.0. |
+| `mdmem version [--json]` (also `--version`, `-V`) | Print `mdmem`, its version (the one the MCP server reports), then the commit and the date it was built from: `mdmem 0.4.0 (970ae99 2026-12-05)`. A build from a source tree without git prints `unknown` for the commit; mdmem run from source prints `(unknown unknown)`, and `null` for both under `--json`. |
 | `mdmem --skill [<topic> \| list [--json]]` | Print the guide for agents, a complete `SKILL.md` compiled into mdmem: when to save and recall memories, the command and the MCP tool for each task, and what to leave to the user. `mdmem --skill mcp` prints the rules of the MCP tools instead, and `mdmem --skill list` lists each guide's command with its description. An unknown topic exits 3. The guides print in any directory. |
 | `mdmem --contract [--json]` | Print mdmem's command line as one JSON object, for a program that checks it (see [The contract](#the-contract)). It prints in any directory and writes nothing. |
 | `mdmem mcp` | Run the MCP server over stdio. |
@@ -252,6 +252,8 @@ stdout stays empty:
 ```json
 {"schema":"mdmem.error/1","error":{"code":"usage","message":"unknown option --forse for mdmem add","hint":"Did you mean --force? Run `mdmem add --help` for its options."}}
 ```
+
+Its shape is [docs/schemas/mdmem.error.1.json](schemas/mdmem.error.1.json).
 
 A command that takes no `--json` refuses it as a usage error, in that JSON form.
 
@@ -332,8 +334,10 @@ convention's verifier (rule G6). It prints the same object with or without
   `-h, --help`;
 - `commands`, one entry per command under the name its help page has, with
   its `aliases`, its `flags` and the values a flag accepts when only some are
-  allowed, the count of its `arguments`, `writes`, its `schemas` and the slugs of
-  its non-zero `exits`. `--skill`, `--contract` and `version` are commands here;
+  allowed, its `arguments` (their count, and their `values` when only some are
+  allowed: the agents' names, `store`'s actions, `import`'s agent and
+  `--skill`'s topics), `writes`, `takes_dir` (whether `-C` applies to it: false
+  for `hook` and `mcp`), its `schemas` and the slugs of its non-zero `exits`. `--skill`, `--contract` and `version` are commands here;
   `--version` and `-V` are aliases of `version`;
 - `error_schema`, `mdmem.error/1`, and `exit_codes`, each non-zero exit with
   its `code`, `slug` and `meaning`;
@@ -347,7 +351,7 @@ saves memories. A command whose `writes` is false changes no file in any form.
 
 The contract is printed from the tables the CLI runs on, so it lists only what
 the CLI accepts: `COMMAND_LINES` in `src/cli/parse.ts`, from which every command
-takes its options and argument count; the help pages, for aliases and exit
+takes its options, argument count and argument values; the help pages, for aliases and exit
 slugs; and `EXIT_CODES` in `src/core/exit-codes.ts`, which sets every exit
 status. `tests/contract.test.ts` holds the contract to real runs: each command
 and flag it names runs, each run of a command changes a file exactly when its

@@ -3,7 +3,7 @@ import type { ParseArgsOptionsConfig } from "node:util";
 import { EXIT_CODES } from "../core/exit-codes.ts";
 import type { ExitSlug } from "../core/exit-codes.ts";
 import { ALIASES, commandExits } from "./help.ts";
-import { COMMAND_LINES, DIR_FLAG, HELP_FLAGS } from "./parse.ts";
+import { COMMAND_LINES, DIR_FLAG, HELP_FLAGS, takesDir } from "./parse.ts";
 import type { CommandLine } from "./parse.ts";
 import { versionInfo } from "./version.ts";
 
@@ -11,9 +11,11 @@ import { versionInfo } from "./version.ts";
  * `mdmem --contract` (brick CLI convention, rule G6), schema mdmem.contract/1 in
  * docs/schemas/. Every part is read from a table the CLI itself runs on, so the
  * contract cannot say what the CLI does not do: the commands, their options,
- * arguments, writes and schema ids from `COMMAND_LINES`, which the parser reads;
- * the aliases and each command's exits from the help pages; the exit codes from
- * `EXIT_CODES`, which sets every exit status; the guides from `--skill list`.
+ * arguments and the values those take, writes and schema ids from
+ * `COMMAND_LINES`, which the parser reads; whether -C applies to each from
+ * `takesDir`, which the CLI reads; the aliases and each command's exits from the
+ * help pages; the exit codes from `EXIT_CODES`, which sets every exit status;
+ * the guides from `--skill list`.
  */
 
 interface Flag {
@@ -61,11 +63,13 @@ export function contract(
       writes: line.writes,
       schemas: line.schemas,
       exits: exits(name),
+      takes_dir: takesDir(name),
       arguments: {
         min: line.positionals.min,
         max: Number.isFinite(line.positionals.max)
           ? line.positionals.max
           : null,
+        values: line.positionals.values ?? [],
       },
       flags: flags(line),
     }));

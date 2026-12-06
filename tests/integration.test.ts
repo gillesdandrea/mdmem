@@ -1421,10 +1421,6 @@ describe("cli", () => {
         expect(doctor.out).toBe(
           `Store: home, ${storeDir}\n✓ 1 memory, no problems\n`
         );
-        const check = run("check");
-        expect(check.code).toBe(0);
-        expect(check.out).toBe(doctor.out);
-
         const storePath = run("path");
         expect(storePath.code).toBe(0);
         expect(storePath.out).toBe(`${storeDir}\n`);
@@ -1664,9 +1660,9 @@ describe("cli", () => {
     });
   });
 
-  test("--version, -V, -v and version run from source print package.json's version, with no build to name", async () => {
+  test("--version, -V and version run from source print package.json's version, with no build to name", async () => {
     await withCliProject((root) => {
-      for (const flag of ["--version", "-V", "-v", "version"]) {
+      for (const flag of ["--version", "-V", "version"]) {
         const version = runCli(root, flag);
         expect(version.code).toBe(0);
         expect(version.out).toBe(
@@ -1724,8 +1720,9 @@ describe("cli", () => {
       expect(lines.some((line) => line.startsWith("  -V, --version "))).toBe(
         true
       );
-      // -v still prints the version until 1.0, unlisted: -V is the convention's
+      // -v never means version (rule A2), and doctor has no alias (rule B3).
       expect(page.out).not.toMatch(/(?:^|[\s,])-v\b/mu);
+      expect(page.out).not.toContain("doctor, check");
       expect(lines.some((line) => line.startsWith("  --skill "))).toBe(true);
       expect(lines).toContain(
         "Use mdmem <command> --help for a command's arguments and flags."
@@ -1766,7 +1763,6 @@ describe("cli", () => {
         "status",
         "store",
         "doctor",
-        "check",
         "consolidate",
         "add",
         "read",
@@ -1793,14 +1789,11 @@ describe("cli", () => {
       expect(runCli(root, "rm", "-h").out).toBe(
         runCli(root, "delete", "-h").out
       );
-      expect(runCli(root, "check", "-h").out).toBe(
-        runCli(root, "doctor", "-h").out
-      );
       expect(runCli(root, "ls", "-h").out).toBe(runCli(root, "list", "-h").out);
     });
   });
 
-  test("ls runs list, and the root help shows list, ls and delete, rm on one line each", async () => {
+  test("ls runs list, and the root help shows list, ls, delete, rm and doctor on one line each", async () => {
     await withCliProject(async (root, store) => {
       await seedMemories(store, 1);
       const list = runCli(root, "list");
@@ -1810,7 +1803,7 @@ describe("cli", () => {
         runCli(root, "list", "--json")
       );
       const lines = runCli(root, "--help").out.split("\n");
-      for (const names of ["list, ls", "delete, rm <name>", "doctor, check"]) {
+      for (const names of ["list, ls", "delete, rm <name>", "doctor"]) {
         expect(
           lines.filter((line) => line.startsWith(`  ${names} `))
         ).toHaveLength(1);

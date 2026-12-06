@@ -244,7 +244,7 @@ const PAGES: Record<string, CommandPage> = {
   doctor: {
     usage: "mdmem doctor [--json]",
     about:
-      "Run a check, also as mdmem check: name the store and its placement, then report every problem with the store's memories and index, and with the agents' wiring in both scopes. With no store, it checks the wiring alone. A link to a memory not written yet is a note, not a problem, as is an agent wired in both scopes. When one mdmem command fixes a problem, a last line names it: → <command>.",
+      "Run a check: name the store and its placement, then report every problem with the store's memories and index, and with the agents' wiring in both scopes. With no store, it checks the wiring alone. A link to a memory not written yet is a note, not a problem, as is an agent wired in both scopes. When one mdmem command fixes a problem, a last line names it: → <command>.",
     sections: [
       jsonOption(
         "mdmem.doctor/1",
@@ -585,10 +585,8 @@ export function commandExits(
 export const ALIASES: Readonly<Record<string, string>> = {
   ls: "list",
   rm: "delete",
-  check: "doctor",
   "--version": "version",
   "-V": "version",
-  "-v": "version",
 };
 
 /** The top-level page's groups, by who runs the commands, each command on one line. */
@@ -617,7 +615,7 @@ const GROUPS: readonly { heading: string; rows: readonly Row[] }[] = [
         "import claude-code",
         "Import Claude Code's memories of the project into the store",
       ],
-      ["doctor, check", "Check the store and the agents' wiring"],
+      ["doctor", "Check the store and the agents' wiring"],
       [
         "consolidate [--agent <agent>] [--from <dir>]",
         "Print a prompt that has an agent consolidate the store",

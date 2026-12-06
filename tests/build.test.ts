@@ -68,7 +68,7 @@ describe("build identity", () => {
       expect(build.exitCode).toBe(0);
       const today = new Date().toISOString().slice(0, 10);
       await withTempDir((empty) => {
-        for (const flag of ["-V", "--version", "-v"]) {
+        for (const flag of ["-V", "--version"]) {
           const run = Bun.spawnSync(["node", join(out, "index.js"), flag], {
             cwd: empty,
           });

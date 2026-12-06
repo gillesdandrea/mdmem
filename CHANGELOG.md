@@ -59,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   directory that does not exist exits 2 and names it. `hook` and `mcp` refuse
   `-C`: the agent starts them in its project.
 - **`mdmem ls`** runs `mdmem list`. The top-level help shows each alias on its
-  command's line: `list, ls`, `delete, rm` and `doctor, check`.
+  command's line: `list, ls` and `delete, rm`.
 - **`mdmem --skill mcp`** prints the rules of the MCP tools: whole-document
   writes, `if_version`, conflicts, refusals and what each tool returns.
   `mdmem --skill list` lists each guide's command with its description. An
@@ -69,9 +69,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command prints each guide. Claude Code and Codex read them.
 - **`mdmem --contract`** prints mdmem's command line as one JSON object,
   `mdmem.contract/1`, for a program that checks it: the version and commit,
-  each command with its aliases, flags, argument count, whether it writes, its
-  schema ids and exit slugs, the exit-code table, and the guides
-  `mdmem --skill list` gives. Its JSON Schema is in `docs/schemas/`.
+  each command with its aliases, flags, argument count, the values its
+  arguments take (such as the agents' names), whether it writes, whether it
+  takes `-C`, its schema ids and exit slugs, the exit-code table, and the
+  guides `mdmem --skill list` gives. Its JSON Schema is in `docs/schemas/`,
+  beside `mdmem.error.1.json`, the shape of an error under `--json`.
 
 ### Changed
 
@@ -108,8 +110,6 @@ Scripts that read mdmem's exit status or its error text see these changes:
   from a source tree without git prints `unknown` for the commit. A script
   that compares the whole line with `mdmem <version>` must match its start
   instead.
-- **`-V` is the version flag in help.** `-v` still prints the version until
-  1.0, but help no longer lists it.
 - **`mdmem list` writes nothing.** In a store with no index, it used to build
   one; now it says the store has no index and ends with `→ mdmem reindex`.
 - **`mdmem read MEMORY.md` and `memory_read` of `MEMORY.md` write nothing.**
@@ -133,6 +133,15 @@ The MCP tool descriptions are shorter. Each holds what a call needs, and
 1,247 characters (`memory_write`'s from 1,924 to 241), and `tools/list` from
 9,664 to 6,554 bytes. IBM Bob loads every tool definition at the start of each
 session, so each Bob session saves that much.
+
+### Removed
+
+A script that runs either of these gets exit 2 and a hint naming the
+replacement:
+
+- **`mdmem -v`.** Run `mdmem -V` or `mdmem --version` for the version.
+- **`mdmem check`.** Run `mdmem doctor`, which runs the same check. The MCP
+  tool keeps its name, `memory_check`.
 
 ## [0.4.0] - 2026-12-01
 
