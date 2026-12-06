@@ -104,7 +104,7 @@
     },
     "next": {
       "type": "array",
-      "description": "mdmem setup when no agent is wired, the fix of each problem that is one mdmem command, mdmem doctor when a problem has another fix, and the consolidation of a home store a local store hides.",
+      "description": "mdmem setup <agent>… when no agent is wired, the fix of each problem that is one mdmem command, mdmem doctor when a problem has another fix, and the consolidation of a home store a local store hides.",
       "items": { "type": "string" }
     }
   },

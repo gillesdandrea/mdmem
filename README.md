@@ -13,13 +13,14 @@ mdmem needs Node 22 or later.
 
 ```bash
 npm install -g @gillesdandrea/mdmem
-mdmem setup
+mdmem setup claude codex
 ```
 
-`mdmem setup` sets up the agents it finds on your machine, once, for every
-project. Keep `mdmem` on your PATH, because the agents run it. Codex asks you
-to review mdmem's hooks at its next interactive start, and has no memory until
-you do.
+Name the agents you use, separated by spaces: `claude`, `codex`, `bob`.
+`mdmem setup` sets them up once, for every project. With no agent named, it
+lists the agents it finds on your machine and changes nothing. Keep `mdmem` on
+your PATH, because the agents run it. Codex asks you to review mdmem's hooks at
+its next interactive start, and has no memory until you do.
 
 ## Try it
 
@@ -52,8 +53,8 @@ Open a new session, or another agent, in the same project and ask:
 
 ## What `setup` changes
 
-`mdmem setup` adds mdmem's hooks, its MCP server and a skill stub to each
-agent's user-wide files:
+`mdmem setup` adds mdmem's hooks, its MCP server and a skill stub to the
+user-wide files of each agent you name:
 
 | Agent | Hooks and server | Skill stub |
 |---|---|---|
@@ -66,12 +67,13 @@ installed mdmem. `setup` also turns Claude Code's own auto memory off on the
 whole machine, because that memory and the store would compete. Codex's own memory
 stays on.
 
-`mdmem setup --dry-run` shows what it would change, `mdmem setup --check`
-reports what is missing, and `mdmem setup --remove` removes exactly what
-`setup` added and leaves your memories. `mdmem setup --snippet` prints a line
-to add to a repository's `AGENTS.md`. `mdmem enable` and `mdmem disable` still
-work, for the hooks and the server alone. The entries and each agent's rules
-are in the [reference](docs/reference.md#setup).
+`mdmem setup codex --dry-run` shows what it would change,
+`mdmem setup --check` reports what is missing in every agent it finds, and
+`mdmem setup codex --remove` removes exactly what `setup` added and leaves your
+memories. `mdmem setup --snippet` prints a line to add to a repository's
+`AGENTS.md`. `mdmem enable` and `mdmem disable` still work, for the hooks and
+the server alone. The entries and each agent's rules are in the
+[reference](docs/reference.md#setup).
 
 ## Share with your team
 

@@ -213,7 +213,7 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem reindex [--json]` | Bring `MEMORY.md` up to date with the memories, keeping its other lines. |
 | `mdmem consolidate [--agent <agent>] [--from <dir>]` | Print the consolidation prompt. `--agent` points it at that agent's past sessions of the project, `--from` at a second store to fold in (see [Consolidation](#consolidation)). |
 | `mdmem doctor [--json]` (alias `check`) | Check the store and the agents' wiring in both scopes, and exit 1 on a problem (see [mdmem doctor](#mdmem-doctor)). |
-| `mdmem setup [<agent>…] [--project] [--check \| --remove \| --dry-run \| --snippet] [--mcp] [--json]` | Install the hooks, the MCP server and a skill stub in agents, those named or every agent found on this machine. It reports each part as created, updated, unchanged or foreign (see [setup](#setup)). |
+| `mdmem setup <agent>… [--project] [--check \| --remove \| --dry-run \| --snippet] [--mcp] [--json]` | Install the hooks, the MCP server and a skill stub in the agents named. It reports each part as created, updated, unchanged or foreign (see [setup](#setup)). |
 | `mdmem enable <agent…> \| --all [--project] [--json]` | Wire an agent in its user-wide files (the global scope), or with `--project` in the repository's files. It creates no store, and running it again changes nothing. `--all` wires the agents found on this machine (see [enable and disable](#enable-and-disable)). |
 | `mdmem disable <agent…> \| --all [--project] [--json]` | Remove exactly mdmem's entries from an agent's user-wide files, or with `--project` from the repository's. It leaves the store and needs none. `--all` takes the agents found on this machine. |
 | `mdmem status [--json]` | Show the store and its placement (or the home store the first save creates), the check in one line, and each agent's wiring in each scope, entry by entry (present or missing), with the warnings and notes below. A scope with no entry present is one line, `not wired`. It exits 3 when no agent is enabled in either scope (see [Exit codes and errors](#exit-codes-and-errors)). |
@@ -390,7 +390,7 @@ The store /home/me/app/.mdmem has no index, MEMORY.md.
 |---|---|---|
 | `mdmem list` | `mdmem reindex` | the store has no index |
 | `mdmem doctor` | the fix, such as `mdmem reindex` or `mdmem enable claude-code` | a problem's whole fix is one mdmem command |
-| `mdmem status` | `mdmem setup` | no agent is wired |
+| `mdmem status` | `mdmem setup <agent>…` | no agent is wired |
 | `mdmem status` | each problem's fix, as for `doctor` | a problem's whole fix is one mdmem command |
 | `mdmem status` | `mdmem doctor` | some problem's fix takes more than one command |
 | `mdmem status` | `mdmem consolidate --from <home store>` | a local store hides a home store that holds memories |
@@ -439,9 +439,18 @@ notes are its only findings.
 | Codex CLI | `~/.agents/skills/mdmem/SKILL.md` | `.agents/skills/mdmem/SKILL.md` |
 | IBM Bob | `~/.bob/skills/mdmem/SKILL.md` | `.bob/skills/mdmem/SKILL.md` |
 
-Agents are named `claude` (or `claude-code`), `codex` and `bob`. With none
-named, `setup` takes the agents found on this machine, as `enable --all` does.
-It prints two lines per agent, each part with what happened and its files:
+Agents are named `claude` (or `claude-code`), `codex` and `bob`, separated by
+spaces. `setup` acts only on the agents named, and so do `--remove` and
+`--dry-run`. With none named, they exit 2 (`usage`) and list the agents found
+on this machine, by their command on PATH or their config directory:
+
+```console
+$ mdmem setup
+mdmem: name the agents: setup claude codex bob (found: claude, codex)
+hint: Run `mdmem setup claude`, naming each agent to set up.
+```
+
+`setup` prints two lines per agent, each part with what happened and its files:
 
 ```console
 $ mdmem setup claude codex
@@ -460,7 +469,8 @@ writes any file, and refuses as `enable` does.
 
 - **`--check`** reports each part as `current`, `outdated`, `missing` or
   `foreign`, and writes nothing. It exits 0 when every part is current, and 1
-  (`outdated`) otherwise, or when no agent is found.
+  (`outdated`) otherwise. With no agent named, it reports every agent found,
+  and exits 1 when it finds none.
 - **`--remove`** takes out what `setup` installed, as `mdmem disable` does,
   and the stub with its directory. A foreign skill stays.
 - **`--dry-run`** prints the report of `setup` or `setup --remove` under a

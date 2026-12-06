@@ -43,10 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an index, `doctor` and `status` findings that one mdmem command fixes,
   `status` with no agent wired, `store local` with the store not ignored by
   git, and `import claude-code` after a merge or with Claude Code not enabled.
-- **`mdmem setup [<agent>…]`** sets up agents in one command: the hooks and
-  the MCP server that `mdmem enable` adds, and a skill stub that tells the
-  agent to run `mdmem --skill`. With no agent named, it sets up the agents
-  found on this machine. It prints each agent's hooks and skill as `created`,
+- **`mdmem setup <agent>…`** sets up the agents named in one command: the
+  hooks and the MCP server that `mdmem enable` adds, and a skill stub that
+  tells the agent to run `mdmem --skill`. It prints each agent's hooks and skill as `created`,
   `updated`, `unchanged` or `foreign`. `--check` reports what is missing and
   exits 1 until everything is current, `--remove` takes it out, `--dry-run`
   shows what would change, `--project` uses the repository's files, and
@@ -78,6 +77,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Scripts that read mdmem's exit status or its error text see these changes:
 
+- **`mdmem setup` needs the agents named.** Run `mdmem setup claude codex`,
+  with the agents separated by spaces, where you ran `mdmem setup`. With no
+  agent named, `setup`, `setup --remove` and `setup --dry-run` exit 2, change
+  nothing, and list the agents found on this machine. `setup --check` with no
+  agent named still reports every agent found. When no agent is wired,
+  `mdmem status` suggests `mdmem setup <agent>…`.
 - **Usage errors exit 2, not 1.** An unknown command, option or argument, a
   missing argument and a bad value all exit 2, and nothing is done. An unknown
   option no longer prints Node's wording; the error names the option, the
