@@ -557,10 +557,31 @@ const PAGES: Record<string, CommandPage> = {
     ],
     exits: ["not-found"],
   },
+  "--contract": {
+    usage: "mdmem --contract [--json]",
+    about:
+      "Print mdmem's command line as one JSON object on one line, schema mdmem.contract/1, for a program that checks it: the version and commit, the flags, each command with its flags and their values, whether it writes, its schema ids and exit codes, the exit-code table and the guides for agents. It prints the same with or without --json, in any directory, and writes nothing.",
+    sections: [
+      jsonOption(
+        "mdmem.contract/1",
+        "the same object; the flag is accepted so that --json works on every command"
+      ),
+    ],
+    example: "mdmem --contract",
+    refuses: ["never"],
+    exits: [],
+  },
 };
 
+/** The exit codes `command` can give other than 0 and 2, by slug, or `always-0`, as its page lists them; undefined when it has no page. */
+export function commandExits(
+  command: string
+): readonly ExitSlug[] | "always-0" | undefined {
+  return PAGES[command]?.exits;
+}
+
 /** Other names a command answers to, and the command whose page they share. */
-const ALIASES: Record<string, string> = {
+export const ALIASES: Readonly<Record<string, string>> = {
   ls: "list",
   rm: "delete",
   check: "doctor",
@@ -632,6 +653,7 @@ const OPTIONS: readonly Row[] = [
   ["-h, --help", "Show this help, or a command's"],
   ["-V, --version", "Print mdmem's version, commit and build date"],
   ["--skill", "Print the guide for agents"],
+  ["--contract", "Print the commands, flags and exit codes as JSON"],
 ];
 
 /** The root help's last line (rule E3), for an agent reading it. */

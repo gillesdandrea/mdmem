@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.contract/1",
+  "title": "mdmem --contract",
+  "description": "mdmem's command line as one object (brick CLI convention, rule G6): its version, its flags, each command with its flags, whether it writes, its schema ids and exit codes, the exit-code table and the guides for agents. It is built from the tables the parser, the help and the errors read. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "mdmem.contract/1"
+    },
+    "name": {
+      "const": "mdmem"
+    },
+    "version": {
+      "type": "string",
+      "description": "The version package.json declares, as mdmem version prints it."
+    },
+    "commit": {
+      "type": ["string", "null"],
+      "description": "The commit the build was made from; null when mdmem runs from source."
+    },
+    "built": {
+      "type": ["string", "null"],
+      "description": "The date of the build; null when mdmem runs from source."
+    },
+    "flags": {
+      "type": "array",
+      "description": "The flags taken before the command: -C <dir>, --json and -h, --help.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "description": "Every spelling of the flag, such as -h and --help.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "value": {
+            "type": "boolean",
+            "description": "Whether the flag takes a value."
+          },
+          "values": {
+            "type": "array",
+            "description": "The values it accepts, when only some are; else empty.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["names", "value", "values"],
+        "additionalProperties": false
+      }
+    },
+    "commands": {
+      "type": "array",
+      "description": "Each command, by the name its help page has. Commands spelled as flags, such as --skill and --contract, are commands here.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "aliases": {
+            "type": "array",
+            "description": "The other names that run the command, such as ls for list.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "writes": {
+            "type": "boolean",
+            "description": "true when some form of the command can change a file: a memory, the index, the store's place, an agent's settings or session state. false when no form of it does."
+          },
+          "schemas": {
+            "type": "array",
+            "description": "The schema id of each object the command prints under --json; empty when it takes no --json.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exits": {
+            "type": "array",
+            "description": "The slug of each non-zero exit the command can give, from exit_codes; empty for one that always exits 0.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "arguments": {
+            "type": "object",
+            "description": "How many positional arguments the command takes.",
+            "properties": {
+              "min": {
+                "type": "integer"
+              },
+              "max": {
+                "type": ["integer", "null"],
+                "description": "null when there is no limit."
+              }
+            },
+            "required": ["min", "max"],
+            "additionalProperties": false
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "names": {
+                  "type": "array",
+                  "description": "Every spelling of the flag, such as -h and --help.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "value": {
+                  "type": "boolean",
+                  "description": "Whether the flag takes a value."
+                },
+                "values": {
+                  "type": "array",
+                  "description": "The values it accepts, when only some are; else empty.",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["names", "value", "values"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name",
+          "aliases",
+          "writes",
+          "schemas",
+          "exits",
+          "arguments",
+          "flags"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "error_schema": {
+      "const": "mdmem.error/1",
+      "description": "The schema id of the error object a failing command prints on stderr under --json."
+    },
+    "exit_codes": {
+      "type": "array",
+      "description": "Every non-zero exit: its number, its slug (error.code, or outcome for a result) and its meaning. 0 is done.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "meaning": {
+            "type": "string"
+          }
+        },
+        "required": ["code", "slug", "meaning"],
+        "additionalProperties": false
+      }
+    },
+    "skills": {
+      "type": "array",
+      "description": "The guides for agents, as mdmem --skill list gives them.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": ["string", "null"],
+            "description": "null for the main skill."
+          },
+          "command": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": ["topic", "command", "description"],
+        "additionalProperties": false
+      }
+    },
+    "next": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "name",
+    "version",
+    "commit",
+    "built",
+    "flags",
+    "commands",
+    "error_schema",
+    "exit_codes",
+    "skills",
+    "next"
+  ],
+  "additionalProperties": false
+}

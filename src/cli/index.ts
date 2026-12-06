@@ -4,7 +4,6 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { text } from "node:stream/consumers";
-import type { ParseArgsOptionsConfig } from "node:util";
 
 import { GLOBAL_HOOK_FLAG } from "../adapters/adapter.ts";
 import type {
@@ -94,23 +93,21 @@ import {
   VersionConflictError,
 } from "../core/store.ts";
 import { messageOf } from "../core/text.ts";
+import { contract } from "./contract.ts";
 import { commandHelp, commandNames, topLevelHelp } from "./help.ts";
 import {
-  ADD_OPTIONS,
   asksForHelp,
-  CONSOLIDATE_OPTIONS,
+  COMMAND_LINES,
   didYouMean,
   DIR_FLAG,
   HELP_FLAGS,
-  JSON_OPTION,
+  IMPORTED_AGENT,
   parseCommand,
   refuseJson,
-  SETUP_OPTIONS,
   splitGlobalOptions,
   usage,
-  WIRING_OPTIONS,
 } from "./parse.ts";
-import type { CommandName } from "./parse.ts";
+import type { CommandName, SETUP_OPTIONS } from "./parse.ts";
 import SKILL from "./SKILL.md" with { type: "text" };
 import MCP_SKILL from "./skills/mcp.md" with { type: "text" };
 import { versionInfo, versionLine } from "./version.ts";
@@ -211,7 +208,7 @@ function isMemoryType(value: string | undefined): value is MemoryType {
 }
 
 async function cmdAdd(args: string[]): Promise<void> {
-  const { values } = parseCommand("add", args, ADD_OPTIONS);
+  const { values } = parseCommand("add", args);
   if (!isMemoryType(values.type)) {
     throw usage(
       values.type === undefined
@@ -283,27 +280,22 @@ async function cmdAdd(args: string[]): Promise<void> {
 
 /** The one positional of `read`, `edit` and `delete`, a memory's name, and whether --json is given (`read` and `delete` take it). */
 function memoryName(
-  command: string,
-  args: string[],
-  options: ParseArgsOptionsConfig = {}
+  command: "read" | "edit" | "delete",
+  args: string[]
 ): { name: string; json: boolean } {
-  const { values, positionals } = parseCommand(command, args, options, {
-    min: 1,
-    max: 1,
-    needs: "a memory's name",
-    form: `mdmem ${command} <name>`,
-  });
-  return { name: positionals[0] ?? "", json: values.json === true };
-}
-
-/** Parse the arguments of a command that takes no option and no argument. */
-function noArguments(command: string, args: string[]): void {
-  parseCommand(command, args, {});
+  const { values, positionals } = parseCommand(command, args);
+  return {
+    name: positionals[0] ?? "",
+    json: "json" in values && values.json === true,
+  };
 }
 
 /** Parse the arguments of a command whose only option is --json; returns whether it is given. */
-function onlyJson(command: string, args: string[]): boolean {
-  return parseCommand(command, args, JSON_OPTION).values.json === true;
+function onlyJson(
+  command: "reindex" | "path" | "version" | "--contract",
+  args: string[]
+): boolean {
+  return parseCommand(command, args).values.json === true;
 }
 
 async function cmdReindex(args: string[]): Promise<void> {
@@ -337,7 +329,7 @@ function printNext(next: readonly string[]): void {
  * memories, and a store with no index says so and names the command that builds it.
  */
 async function cmdList(args: string[]): Promise<void> {
-  const { values } = parseCommand("list", args, JSON_OPTION);
+  const { values } = parseCommand("list", args);
   const location = locateStore(process.cwd());
   const store = location.exists ? storeAt(location) : undefined;
   const index =
@@ -372,7 +364,7 @@ async function cmdList(args: string[]): Promise<void> {
 }
 
 async function cmdRead(args: string[]): Promise<void> {
-  const { name, json } = memoryName("read", args, JSON_OPTION);
+  const { name, json } = memoryName("read", args);
   const store = resolveStore();
   const file = memoryFileFor(name);
   const { content, version } = await readDocument(store, file);
@@ -491,7 +483,7 @@ async function cmdEdit(args: string[]): Promise<void> {
 }
 
 async function cmdDelete(args: string[]): Promise<void> {
-  const { name, json } = memoryName("delete", args, JSON_OPTION);
+  const { name, json } = memoryName("delete", args);
   const store = resolveStore();
   let result: WriteResult | null;
   try {
@@ -532,21 +524,11 @@ async function cmdDelete(args: string[]): Promise<void> {
 async function cmdSearch(args: string[]): Promise<void> {
   // `--` lets the query be -h or --help, which main otherwise takes as asking for help.
   // Every argument is a word of the query, so an unquoted query of several words searches them all.
-  const needs = {
-    min: 1,
-    max: Number.POSITIVE_INFINITY,
-    needs: "some words to search for",
-    form: "mdmem search <word>...",
-  };
-  const { values, positionals } = parseCommand(
-    "search",
-    args,
-    JSON_OPTION,
-    needs
-  );
+  const { values, positionals } = parseCommand("search", args);
   const query = positionals.join(" ").trim();
   if (!query) {
-    throw usage(`mdmem search needs ${needs.needs}`, `Run \`${needs.form}\`.`);
+    const { needs, form } = COMMAND_LINES.search.positionals;
+    throw usage(`mdmem search needs ${needs}`, `Run \`${form}\`.`);
   }
   // With no store yet, the store the first save creates holds nothing to find.
   const store = storeAt(locateStore(process.cwd()));
@@ -669,10 +651,7 @@ async function cmdWiring(
   args: string[],
   mode: "enable" | "disable"
 ): Promise<void> {
-  const { values, positionals } = parseCommand(mode, args, WIRING_OPTIONS, {
-    min: 0,
-    max: Number.POSITIVE_INFINITY,
-  });
+  const { values, positionals } = parseCommand(mode, args);
   const scope: Scope = values.project ? "project" : "global";
   const { adapters, skipped, notice } = resolveTargets(
     values,
@@ -893,10 +872,7 @@ async function writeSetup(
 }
 
 async function cmdSetup(args: string[]): Promise<void> {
-  const { values, positionals } = parseCommand("setup", args, SETUP_OPTIONS, {
-    min: 0,
-    max: Number.POSITIVE_INFINITY,
-  });
+  const { values, positionals } = parseCommand("setup", args);
   refuseSetupCombination(values, positionals);
   const json = values.json === true;
   const scope: Scope = values.project ? "project" : "global";
@@ -1023,7 +999,7 @@ function agentJson(status: AgentStatus): Record<string, unknown> {
 }
 
 async function cmdStatus(args: string[]): Promise<void> {
-  const { values } = parseCommand("status", args, JSON_OPTION);
+  const { values } = parseCommand("status", args);
   const status = await projectStatus(locateContext(process.cwd()));
   const { store } = status;
   // Set up here means some agent is wired, in either scope (rule F5): a store alone is read by no agent.
@@ -1074,7 +1050,7 @@ async function cmdStatus(args: string[]): Promise<void> {
 
 /** The check's verdict, a result even when negative (rules D5, D7): exit 1 only for problems found. */
 async function cmdDoctor(args: string[]): Promise<void> {
-  const { values } = parseCommand("doctor", args, JSON_OPTION);
+  const { values } = parseCommand("doctor", args);
   const cwd = process.cwd();
   const check = await checkProject(locateContext(cwd));
   const next = checkNext(check);
@@ -1105,7 +1081,7 @@ function cmdConsolidate(args: string[]): void {
     "mdmem consolidate prints a prompt for an agent to follow, not a result, so it takes no --json",
     "Run `mdmem consolidate` without --json, and pass its output to an agent."
   );
-  const { values } = parseCommand("consolidate", args, CONSOLIDATE_OPTIONS);
+  const { values } = parseCommand("consolidate", args);
   const adapter =
     values.agent === undefined ? undefined : getAdapter(values.agent);
   if (values.agent !== undefined && adapter === undefined) {
@@ -1350,8 +1326,6 @@ async function listStores(json: boolean): Promise<void> {
 }
 
 /** The one agent whose memories mdmem imports: the only one that keeps its own per project. */
-const IMPORTED_AGENT = "claude-code";
-
 /**
  * Import the memories Claude Code kept for the project into its store, creating the
  * store when there is none, whether or not Claude Code is wired. Unlike the import
@@ -1362,12 +1336,7 @@ async function cmdImport(args: string[]): Promise<void> {
   const {
     values,
     positionals: [agent],
-  } = parseCommand("import", args, JSON_OPTION, {
-    min: 1,
-    max: 1,
-    needs: "the agent to import from",
-    form: `mdmem import ${IMPORTED_AGENT}`,
-  });
+  } = parseCommand("import", args);
   if (agent !== IMPORTED_AGENT) {
     throw usage(
       `mdmem cannot import ${JSON.stringify(agent)}'s memories: only Claude Code keeps memories of its own per project`,
@@ -1434,7 +1403,7 @@ async function cmdStore(args: string[]): Promise<void> {
   const {
     values,
     positionals: [action],
-  } = parseCommand("store", args, JSON_OPTION, { min: 0, max: 1 });
+  } = parseCommand("store", args);
   const json = values.json === true;
   if (action === undefined) {
     const location = locateStore(process.cwd());
@@ -1523,7 +1492,7 @@ function cmdVersion(args: string[]): void {
 }
 
 const runMcp = async (args: string[]): Promise<void> => {
-  noArguments("mcp", args);
+  parseCommand("mcp", args);
   // Dynamic import so normal CLI commands never pay the MCP SDK load cost.
   const { startMcpServer } = await import("../mcp/server.ts");
   await startMcpServer();
@@ -1535,6 +1504,31 @@ const SKILL_TOPICS: Readonly<Record<string, string>> = { mcp: MCP_SKILL };
 /** The topic that prints the index of the guides instead of a guide (rule G1). */
 const SKILL_INDEX = "list";
 
+/** Each guide compiled into mdmem, the main skill first: its topic, the command that prints it and its description. */
+function skillGuides(): {
+  topic: string | null;
+  command: string;
+  description: string;
+}[] {
+  return [
+    { topic: null, command: "mdmem --skill", guide: SKILL },
+    ...Object.entries(SKILL_TOPICS).map(([name, guide]) => ({
+      topic: name,
+      command: `mdmem --skill ${name}`,
+      guide,
+    })),
+  ].map(({ guide, ...item }) => ({
+    ...item,
+    description: skillDescription(guide),
+  }));
+}
+
+/** Print mdmem's command line as one JSON object (rule G6). It is JSON with or without --json. */
+function cmdContract(args: string[]): void {
+  onlyJson("--contract", args);
+  printJson("mdmem.contract/1", contract(skillGuides()));
+}
+
 /**
  * Print a guide compiled into mdmem: the main skill, a topic's, or with `list` the
  * index of them all. Only the index is a result (rule C3): a guide is a document for
@@ -1544,7 +1538,7 @@ function cmdSkill(args: string[]): void {
   const {
     values,
     positionals: [topic],
-  } = parseCommand("--skill", args, JSON_OPTION, { min: 0, max: 1 });
+  } = parseCommand("--skill", args);
   if (topic !== SKILL_INDEX) {
     refuseJson(
       args,
@@ -1557,17 +1551,7 @@ function cmdSkill(args: string[]): void {
     return;
   }
   if (topic === SKILL_INDEX) {
-    const items = [
-      { topic: null, command: "mdmem --skill", guide: SKILL },
-      ...Object.entries(SKILL_TOPICS).map(([name, guide]) => ({
-        topic: name,
-        command: `mdmem --skill ${name}`,
-        guide,
-      })),
-    ].map(({ guide, ...item }) => ({
-      ...item,
-      description: skillDescription(guide),
-    }));
+    const items = skillGuides();
     if (values.json === true) {
       printJson("mdmem.skill.list/1", { items, next: [] });
       return;
@@ -1617,6 +1601,7 @@ const COMMANDS: Record<CommandName, (args: string[]) => Promise<void> | void> =
     // Unlisted, and kept until 1.0: -V is the version flag.
     "-v": (args) => cmdVersion(args),
     "--skill": (args) => cmdSkill(args),
+    "--contract": (args) => cmdContract(args),
     mcp: runMcp,
     hook: (args) => cmdHook(args),
   };

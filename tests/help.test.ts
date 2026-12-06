@@ -47,7 +47,13 @@ describe("each command's help names every flag its parser accepts", () => {
 
   test("the root help names the options taken before the command", () => {
     const rows = topLevelHelp().split("\n");
-    for (const flag of ["-C <dir>", "-h, --help", "-V, --version", "--skill"]) {
+    for (const flag of [
+      "-C <dir>",
+      "-h, --help",
+      "-V, --version",
+      "--skill",
+      "--contract",
+    ]) {
       expect(
         rows.some((row) => row.startsWith(`  ${flag} `)),
         flag

@@ -22,6 +22,9 @@ export interface Positionals {
 
 const NONE: Positionals = { min: 0, max: 0 };
 
+/** The agent `mdmem import` imports from, the only one that keeps memories of its own per project. */
+export const IMPORTED_AGENT = "claude-code";
+
 /** The edit distance between `a` and `b`: insertions, deletions and substitutions. */
 function distance(a: string, b: string): number {
   let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -165,22 +168,26 @@ function parserRefusal(
 }
 
 /**
- * `args` parsed for `mdmem <command>`: every option must be one of `options`,
- * and the positionals must number between `positionals.min` and `.max`. A wrong
+ * `args` parsed for `mdmem <command>`, with the options and the count of
+ * positional arguments `COMMAND_LINES` gives that command, so no handler accepts
+ * what the table, and so the help and `--contract`, does not name. A wrong
  * command line is refused as a usage error, which names the command's help or the
  * form that is missing (rule A3).
  */
-export function parseCommand<const O extends ParseArgsOptionsConfig>(
-  command: string,
-  args: string[],
-  options: O,
-  positionals: Positionals = NONE
+export function parseCommand<const C extends CommandName>(
+  command: C,
+  args: string[]
 ): {
-  values: ReturnType<typeof parseArgs<{ options: O }>>["values"];
+  values: CommandValues<C>;
   positionals: string[];
 } {
+  const line: CommandLine = COMMAND_LINES[command];
+  const { options, positionals } = line;
   let parsed: ReturnType<
-    typeof parseArgs<{ options: O; allowPositionals: true }>
+    typeof parseArgs<{
+      options: ParseArgsOptionsConfig;
+      allowPositionals: true;
+    }>
   >;
   try {
     parsed = parseArgs({ args, options, allowPositionals: true, strict: true });
@@ -200,8 +207,16 @@ export function parseCommand<const O extends ParseArgsOptionsConfig>(
       `Run \`${positionals.form ?? `mdmem ${command} --help`}\`.`
     );
   }
-  return { values: parsed.values, positionals: parsed.positionals };
+  return {
+    values: parsed.values as CommandValues<C>,
+    positionals: parsed.positionals,
+  };
 }
+
+/** The values `parseArgs` gives for the options of `command`. */
+type CommandValues<C extends CommandName> = ReturnType<
+  typeof parseArgs<{ options: (typeof COMMAND_LINES)[C]["options"] }>
+>["values"];
 
 export const ADD_OPTIONS = {
   type: { type: "string" },
@@ -238,59 +253,192 @@ export const JSON_OPTION = {
   json: { type: "boolean" },
 } as const satisfies ParseArgsOptionsConfig;
 
-const ONE: Positionals = { min: 1, max: 1 };
 const ANY: Positionals = { min: 0, max: Number.POSITIVE_INFINITY };
 
+/** The one positional of `read`, `edit` and `delete`: a memory's name. */
+function memoryName(command: string): Positionals {
+  return {
+    min: 1,
+    max: 1,
+    needs: "a memory's name",
+    form: `mdmem ${command} <name>`,
+  };
+}
+
+/** What the CLI knows of one command: its command line, whether it writes, and what it prints as JSON. */
+export interface CommandLine {
+  options: ParseArgsOptionsConfig;
+  positionals: Positionals;
+  /** The values an option takes, for an option that takes only some. */
+  values?: Record<string, readonly string[]>;
+  /** Whether some form of the command can change a file: a memory, the index, the store's place, an agent's settings or session state. */
+  writes: boolean;
+  /** The schema id of each object the command prints under --json. */
+  schemas: readonly string[];
+}
+
+const LIST = {
+  options: JSON_OPTION,
+  positionals: NONE,
+  writes: false,
+  schemas: ["mdmem.list/1"],
+} as const satisfies CommandLine;
+
+const DELETE = {
+  options: JSON_OPTION,
+  positionals: memoryName("delete"),
+  writes: true,
+  schemas: ["mdmem.delete/1"],
+} as const satisfies CommandLine;
+
+const DOCTOR = {
+  options: JSON_OPTION,
+  positionals: NONE,
+  writes: false,
+  schemas: ["mdmem.doctor/1"],
+} as const satisfies CommandLine;
+
+const VERSION = {
+  options: JSON_OPTION,
+  positionals: NONE,
+  writes: false,
+  schemas: ["mdmem.version/1"],
+} as const satisfies CommandLine;
+
 /**
- * Every command's options, the values of those that take only some, and the count
- * of its positional arguments, as its handler passes them to `parseCommand`. The
- * skill's test parses every command line the skill gives with `parseCommandLine`,
- * so the skill names only what the CLI accepts (rule G2); the help's test checks
- * that each command's page names every option and value here (rule E5).
+ * Every command, an alias sharing its command's entry: the options, the values of
+ * those that take only some, the count of positional arguments, whether it writes
+ * and its schema ids. `parseCommand` reads it, so a handler accepts only what it
+ * names; the skill's test parses every command line the skill gives with
+ * `parseCommandLine` (rule G2); the help's test checks that each command's page
+ * names every option and value here (rule E5); and `--contract` prints it (rule G6).
  */
 export const COMMAND_LINES = {
   add: {
     options: ADD_OPTIONS,
     positionals: NONE,
     values: { type: MEMORY_TYPES },
+    writes: true,
+    schemas: ["mdmem.add/1"],
   },
-  list: { options: JSON_OPTION, positionals: NONE },
-  ls: { options: JSON_OPTION, positionals: NONE },
-  read: { options: JSON_OPTION, positionals: ONE },
-  edit: { options: {}, positionals: ONE },
-  delete: { options: JSON_OPTION, positionals: ONE },
-  rm: { options: JSON_OPTION, positionals: ONE },
-  search: { options: JSON_OPTION, positionals: { min: 1, max: ANY.max } },
-  reindex: { options: JSON_OPTION, positionals: NONE },
-  doctor: { options: JSON_OPTION, positionals: NONE },
-  check: { options: JSON_OPTION, positionals: NONE },
+  list: LIST,
+  ls: LIST,
+  read: {
+    options: JSON_OPTION,
+    positionals: memoryName("read"),
+    writes: false,
+    schemas: ["mdmem.read/1"],
+  },
+  edit: {
+    options: {},
+    positionals: memoryName("edit"),
+    writes: true,
+    schemas: [],
+  },
+  delete: DELETE,
+  rm: DELETE,
+  search: {
+    options: JSON_OPTION,
+    positionals: {
+      min: 1,
+      max: ANY.max,
+      needs: "some words to search for",
+      form: "mdmem search <word>...",
+    },
+    writes: false,
+    schemas: ["mdmem.search/1"],
+  },
+  reindex: {
+    options: JSON_OPTION,
+    positionals: NONE,
+    writes: true,
+    schemas: ["mdmem.reindex/1"],
+  },
+  doctor: DOCTOR,
+  check: DOCTOR,
   consolidate: {
     options: CONSOLIDATE_OPTIONS,
     positionals: NONE,
     values: { agent: adapterIds() },
+    writes: false,
+    schemas: [],
   },
-  setup: { options: SETUP_OPTIONS, positionals: ANY },
-  enable: { options: WIRING_OPTIONS, positionals: ANY },
-  disable: { options: WIRING_OPTIONS, positionals: ANY },
-  status: { options: JSON_OPTION, positionals: NONE },
-  store: { options: JSON_OPTION, positionals: { min: 0, max: 1 } },
-  import: { options: JSON_OPTION, positionals: ONE },
-  path: { options: JSON_OPTION, positionals: NONE },
-  version: { options: JSON_OPTION, positionals: NONE },
-  "--version": { options: JSON_OPTION, positionals: NONE },
-  "-V": { options: JSON_OPTION, positionals: NONE },
-  "-v": { options: JSON_OPTION, positionals: NONE },
-  "--skill": { options: JSON_OPTION, positionals: { min: 0, max: 1 } },
-  mcp: { options: {}, positionals: NONE },
-  hook: { options: { global: { type: "boolean" } }, positionals: ANY },
-} as const satisfies Record<
-  string,
-  {
-    options: ParseArgsOptionsConfig;
-    positionals: Positionals;
-    values?: Record<string, readonly string[]>;
-  }
->;
+  setup: {
+    options: SETUP_OPTIONS,
+    positionals: ANY,
+    writes: true,
+    schemas: ["mdmem.setup/1"],
+  },
+  enable: {
+    options: WIRING_OPTIONS,
+    positionals: ANY,
+    writes: true,
+    schemas: ["mdmem.enable/1"],
+  },
+  disable: {
+    options: WIRING_OPTIONS,
+    positionals: ANY,
+    writes: true,
+    schemas: ["mdmem.disable/1"],
+  },
+  status: {
+    options: JSON_OPTION,
+    positionals: NONE,
+    writes: false,
+    schemas: ["mdmem.status/1"],
+  },
+  store: {
+    options: JSON_OPTION,
+    positionals: { min: 0, max: 1 },
+    writes: true,
+    schemas: [
+      "mdmem.store/1",
+      "mdmem.store.local/1",
+      "mdmem.store.home/1",
+      "mdmem.store.list/1",
+    ],
+  },
+  import: {
+    options: JSON_OPTION,
+    positionals: {
+      min: 1,
+      max: 1,
+      needs: "the agent to import from",
+      form: `mdmem import ${IMPORTED_AGENT}`,
+    },
+    writes: true,
+    schemas: ["mdmem.import/1"],
+  },
+  path: {
+    options: JSON_OPTION,
+    positionals: NONE,
+    writes: false,
+    schemas: ["mdmem.path/1"],
+  },
+  version: VERSION,
+  "--version": VERSION,
+  "-V": VERSION,
+  "-v": VERSION,
+  "--skill": {
+    options: JSON_OPTION,
+    positionals: { min: 0, max: 1 },
+    writes: false,
+    schemas: ["mdmem.skill.list/1"],
+  },
+  "--contract": {
+    options: JSON_OPTION,
+    positionals: NONE,
+    writes: false,
+    schemas: ["mdmem.contract/1"],
+  },
+  mcp: { options: {}, positionals: NONE, writes: true, schemas: [] },
+  hook: {
+    options: { global: { type: "boolean" } },
+    positionals: ANY,
+    writes: true,
+    schemas: [],
+  },
+} as const satisfies Record<string, CommandLine>;
 
 export type CommandName = keyof typeof COMMAND_LINES;
 
@@ -378,6 +526,5 @@ export function parseCommandLine(argv: readonly string[]): void {
   if (asksForHelp(args)) {
     return;
   }
-  const { options, positionals } = COMMAND_LINES[command as CommandName];
-  parseCommand(command, [...args], options, positionals);
+  parseCommand(command as CommandName, [...args]);
 }

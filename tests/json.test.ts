@@ -14,8 +14,12 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
 import type { AdapterContext } from "../src/adapters/adapter.ts";
+import { COMMAND_LINES } from "../src/cli/parse.ts";
+import type { CommandLine } from "../src/cli/parse.ts";
 import { claudeProjectDir } from "../src/core/import.ts";
 import { git } from "./git-fixture.ts";
+import { mismatches, shapeOf, SHAPES } from "./shape.ts";
+import type { Shape } from "./shape.ts";
 
 /**
  * The CLI's results as JSON and their next steps (brick CLI convention, rules C3
@@ -89,81 +93,8 @@ async function storeWithoutIndex(): Promise<string> {
   return store;
 }
 
-/** The part of JSON Schema the shape files use. */
-interface Shape {
-  type?: string | string[];
-  const?: unknown;
-  enum?: unknown[];
-  properties?: Record<string, Shape>;
-  required?: string[];
-  additionalProperties?: boolean;
-  items?: Shape;
-}
-
-const SHAPES = join(import.meta.dir, "..", "docs", "schemas");
-
-/** The shape file of schema id `id`, such as mdmem.list/1 in docs/schemas/mdmem.list.1.json. */
-async function shapeOf(id: string): Promise<Shape> {
-  const file = join(SHAPES, `${id.replace("/", ".")}.json`);
-  return JSON.parse(await readFile(file, "utf-8")) as Shape;
-}
-
-function typeOf(value: unknown): string {
-  if (value === null) {
-    return "null";
-  }
-  if (Array.isArray(value)) {
-    return "array";
-  }
-  if (Number.isInteger(value)) {
-    return "integer";
-  }
-  return typeof value;
-}
-
-/** Where `value` departs from `shape`, one line per difference; none when it matches. */
-function mismatches(value: unknown, shape: Shape, path = "$"): string[] {
-  if ("const" in shape && value !== shape.const) {
-    return [
-      `${path}: ${JSON.stringify(value)} is not ${JSON.stringify(shape.const)}`,
-    ];
-  }
-  if (shape.enum !== undefined && !shape.enum.includes(value)) {
-    return [
-      `${path}: ${JSON.stringify(value)} is not one of ${JSON.stringify(shape.enum)}`,
-    ];
-  }
-  const types = shape.type === undefined ? [] : [shape.type].flat();
-  const type = typeOf(value);
-  if (
-    types.length > 0 &&
-    !types.includes(type) &&
-    !(type === "integer" && types.includes("number"))
-  ) {
-    return [`${path}: ${type}, not ${types.join(" or ")}`];
-  }
-  const { items, properties } = shape;
-  if (type === "array" && items !== undefined) {
-    return (value as unknown[]).flatMap((item, i) =>
-      mismatches(item, items, `${path}[${i}]`)
-    );
-  }
-  if (type === "object" && properties !== undefined) {
-    const object = value as Record<string, unknown>;
-    return [
-      ...(shape.required ?? [])
-        .filter((key) => !(key in object))
-        .map((key) => `${path}.${key}: missing`),
-      ...Object.entries(object).flatMap(([key, field]) => {
-        const property = properties[key];
-        return property === undefined
-          ? [`${path}.${key}: not in the shape`]
-          : mismatches(field, property, `${path}.${key}`);
-      }),
-    ];
-  }
-  return [];
-}
+/** Each command's line, as `mdmem --contract` gives it: its schema ids among them. */
+const LINES: Record<string, CommandLine> = COMMAND_LINES;
 
 /**
  * Run the command with --json: stdout is one JSON object on one line (C3), its
@@ -179,6 +110,12 @@ async function runJson(
   const json = JSON.parse(result.out) as Record<string, unknown>;
   expect(Object.keys(json)[0]).toBe("schema");
   expect(json.schema).toBe(schema);
+  // The command lists the id it printed, so --contract gives it (rule G6).
+  const command = args.find((arg) => arg !== "--json") ?? "";
+  expect([command, LINES[command]?.schemas]).toEqual([
+    command,
+    expect.arrayContaining([schema]),
+  ]);
   expect(mismatches(json, await shapeOf(schema))).toEqual([]);
   return { code: result.code, json, err: result.err };
 }
@@ -200,27 +137,12 @@ describe("shape files (C4, C7)", () => {
   test("each object requires every field and allows no other, so a field is always present", async () => {
     const listed = await readdir(SHAPES);
     const files = listed.toSorted();
-    expect(files).toEqual([
-      "mdmem.add.1.json",
-      "mdmem.delete.1.json",
-      "mdmem.disable.1.json",
-      "mdmem.doctor.1.json",
-      "mdmem.enable.1.json",
-      "mdmem.import.1.json",
-      "mdmem.list.1.json",
-      "mdmem.path.1.json",
-      "mdmem.read.1.json",
-      "mdmem.reindex.1.json",
-      "mdmem.search.1.json",
-      "mdmem.setup.1.json",
-      "mdmem.skill.list.1.json",
-      "mdmem.status.1.json",
-      "mdmem.store.1.json",
-      "mdmem.store.home.1.json",
-      "mdmem.store.list.1.json",
-      "mdmem.store.local.1.json",
-      "mdmem.version.1.json",
-    ]);
+    // One shape file for each schema id a command lists in COMMAND_LINES, and no other.
+    expect(files).toEqual(
+      [...new Set(Object.values(LINES).flatMap(({ schemas }) => schemas))]
+        .map((id) => `${id.replace("/", ".")}.json`)
+        .toSorted()
+    );
     const shapes = await Promise.all(
       files.map(
         async (file) =>
@@ -250,30 +172,9 @@ describe("shape files (C4, C7)", () => {
 
 describe("help documents --json where it is accepted (E5)", () => {
   test("each page of a command that prints a result gives --json in its usage and options, with each schema id", () => {
-    for (const [command, ...schemas] of [
-      ["status", "mdmem.status/1"],
-      ["doctor", "mdmem.doctor/1"],
-      ["list", "mdmem.list/1"],
-      ["search", "mdmem.search/1"],
-      [
-        "store",
-        "mdmem.store/1",
-        "mdmem.store.local/1",
-        "mdmem.store.home/1",
-        "mdmem.store.list/1",
-      ],
-      ["add", "mdmem.add/1"],
-      ["read", "mdmem.read/1"],
-      ["delete", "mdmem.delete/1"],
-      ["path", "mdmem.path/1"],
-      ["reindex", "mdmem.reindex/1"],
-      ["import", "mdmem.import/1"],
-      ["enable", "mdmem.enable/1"],
-      ["disable", "mdmem.disable/1"],
-      ["setup", "mdmem.setup/1"],
-      ["version", "mdmem.version/1"],
-      ["--skill", "mdmem.skill.list/1"],
-    ]) {
+    for (const [command, { schemas }] of Object.entries(LINES).filter(
+      ([, line]) => line.schemas.length > 0
+    )) {
       const page = run(command ?? "", "--help").out;
       const [usage = ""] = page.split("\n");
       expect([command, usage]).toEqual([
