@@ -141,9 +141,9 @@ those that belong to the user.
 ## Syntax
 
 The installed mdmem is the authority on syntax: `mdmem --help` lists the
-commands, and `mdmem add --help` shows one command's options, an example and its
-refusals. To reach another project's store, put `-C <dir>` before the command,
-as in `mdmem -C <dir> status`; `hook` and `mcp` refuse it.
+commands, `mdmem add --help` one command's options, example and refusals, and
+`mdmem --contract` every command, flag and exit code as JSON. To reach another
+project's store, put `-C <dir>` before any command but `hook` and `mcp`.
 
 `mdmem --skill mcp` prints the MCP tools' rules; `mdmem --skill list` lists
 every guide.

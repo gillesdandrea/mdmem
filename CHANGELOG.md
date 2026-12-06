@@ -68,6 +68,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The MCP server sends `instructions`.** In 598 characters they say what
   the tools are for, when the command line is the better route, and which
   command prints each guide. Claude Code and Codex read them.
+- **`mdmem --contract`** prints mdmem's command line as one JSON object,
+  `mdmem.contract/1`, for a program that checks it: the version and commit,
+  each command with its aliases, flags, argument count, whether it writes, its
+  schema ids and exit slugs, the exit-code table, and the guides
+  `mdmem --skill list` gives. Its JSON Schema is in `docs/schemas/`.
 
 ### Changed
 

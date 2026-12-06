@@ -222,6 +222,7 @@ mdmem add --type feedback --name uses-bun \
 | `mdmem path [--json]` | Print the store directory, home or local. |
 | `mdmem version [--json]` (also `--version`, `-V`) | Print `mdmem`, its version (the one the MCP server reports), then the commit and the date it was built from: `mdmem 0.4.0 (970ae99 2026-12-05)`. A build from a source tree without git prints `unknown` for the commit; mdmem run from source prints `(unknown unknown)`, and `null` for both under `--json`. `-v` still works until 1.0. |
 | `mdmem --skill [<topic> \| list [--json]]` | Print the guide for agents, a complete `SKILL.md` compiled into mdmem: when to save and recall memories, the command and the MCP tool for each task, and what to leave to the user. `mdmem --skill mcp` prints the rules of the MCP tools instead, and `mdmem --skill list` lists each guide's command with its description. An unknown topic exits 3. The guides print in any directory. |
+| `mdmem --contract [--json]` | Print mdmem's command line as one JSON object, for a program that checks it (see [The contract](#the-contract)). It prints in any directory and writes nothing. |
 | `mdmem mcp` | Run the MCP server over stdio. |
 | `mdmem hook <agent> <part> [--global]` | Run by an agent's hooks, not typed by hand (see [mdmem hook](#mdmem-hook)). |
 
@@ -305,6 +306,7 @@ warnings go into the object instead of stderr:
 | `mdmem delete <name> --json` | `mdmem.delete/1` | [docs/schemas/mdmem.delete.1.json](schemas/mdmem.delete.1.json) |
 | `mdmem version --json` (also `--version`, `-V`) | `mdmem.version/1` | [docs/schemas/mdmem.version.1.json](schemas/mdmem.version.1.json) |
 | `mdmem --skill list --json` | `mdmem.skill.list/1` | [docs/schemas/mdmem.skill.list.1.json](schemas/mdmem.skill.list.1.json) |
+| `mdmem --contract` | `mdmem.contract/1` | [docs/schemas/mdmem.contract.1.json](schemas/mdmem.contract.1.json) |
 
 Three commands print no result in this sense, so `--json` there is a usage
 error whose message gives the reason:
@@ -317,6 +319,39 @@ error whose message gives the reason:
 - `mdmem edit` opens an editor, which needs a person at a terminal. A caller
   that asks for `--json` is a program, which cannot use an editor.
   `mdmem add --force --json` overwrites a memory without one.
+
+### The contract
+
+`mdmem --contract` prints the command line as one JSON object,
+`mdmem.contract/1`, for a program that checks mdmem, such as the brick CLI
+convention's verifier (rule G6). It prints the same object with or without
+`--json`. It holds:
+
+- `version`, `commit` and `built`, as `mdmem version --json` gives them;
+- `flags`, the flags taken before the command: `-C <dir>`, `--json` and
+  `-h, --help`;
+- `commands`, one entry per command under the name its help page has, with
+  its `aliases`, its `flags` and the values a flag accepts when only some are
+  allowed, the count of its `arguments`, `writes`, its `schemas` and the slugs of
+  its non-zero `exits`. `--skill`, `--contract` and `version` are commands here;
+  `--version` and `-V` are aliases of `version`;
+- `error_schema`, `mdmem.error/1`, and `exit_codes`, each non-zero exit with
+  its `code`, `slug` and `meaning`;
+- `skills`, the guides `mdmem --skill list` gives.
+
+`writes` is true when some form of the command can change a file: a memory, the
+index, the store's place, an agent's settings, or a session's state.
+`store` writes because `store local` and `store home` move the store, and
+`hook` and `mcp` write because the hook keeps session state and the server
+saves memories. A command whose `writes` is false changes no file in any form.
+
+The contract is printed from the tables the CLI runs on, so it lists only what
+the CLI accepts: `COMMAND_LINES` in `src/cli/parse.ts`, from which every command
+takes its options and argument count; the help pages, for aliases and exit
+slugs; and `EXIT_CODES` in `src/core/exit-codes.ts`, which sets every exit
+status. `tests/contract.test.ts` holds the contract to real runs: each command
+and flag it names runs, each run of a command changes a file exactly when its
+`writes` says so, and each failure exits with the code and slug it gives.
 
 `hook` and `mcp` take no `--json` either: `hook` prints what the agent's hook
 expects, and `mcp` speaks MCP over stdio.
