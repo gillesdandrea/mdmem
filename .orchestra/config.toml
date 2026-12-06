@@ -2,10 +2,10 @@
 # A pull request that touches one of these paths stops for the owner.
 [merge]
 protected = [
-  ".github/workflows/",     # CI and the npm release pipeline
-  ".claude/hooks/",         # the guard on main
-  ".claude/settings.json",  # wires that guard, and mdmem's own hooks for this repository
-  ".config/wt.toml",        # the local-merge guard, and the pull-main alias that `after` runs
+  ".github/workflows/", # CI and the npm release pipeline
+  ".claude/hooks/", # the guard on main
+  ".claude/settings.json", # wires that guard, and mdmem's own hooks for this repository
+  ".config/wt.toml", # the local-merge guard, and the pull-main alias that `after` runs
   ".orchestra/config.toml", # this file
   # What every agent sees through the hooks and the MCP server:
   "templates/",
