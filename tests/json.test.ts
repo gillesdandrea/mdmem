@@ -137,9 +137,14 @@ describe("shape files (C4, C7)", () => {
   test("each object requires every field and allows no other, so a field is always present", async () => {
     const listed = await readdir(SHAPES);
     const files = listed.toSorted();
-    // One shape file for each schema id a command lists in COMMAND_LINES, and no other.
+    // One shape file for each schema id a command lists in COMMAND_LINES, one for the error every command can print, and no other.
     expect(files).toEqual(
-      [...new Set(Object.values(LINES).flatMap(({ schemas }) => schemas))]
+      [
+        ...new Set([
+          ...Object.values(LINES).flatMap(({ schemas }) => schemas),
+          "mdmem.error/1",
+        ]),
+      ]
         .map((id) => `${id.replace("/", ".")}.json`)
         .toSorted()
     );
@@ -910,7 +915,7 @@ describe("doctor gives its verdict as a result (D5, D7)", () => {
   });
 
   test("a clean store is outcome ok, exit 0, and nothing next", async () => {
-    const { code, json } = await runJson("mdmem.doctor/1", "check");
+    const { code, json } = await runJson("mdmem.doctor/1", "doctor");
     expect(code).toBe(0);
     expect(json).toMatchObject({
       outcome: "ok",

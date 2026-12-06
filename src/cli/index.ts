@@ -5,7 +5,6 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { text } from "node:stream/consumers";
 
-import { GLOBAL_HOOK_FLAG } from "../adapters/adapter.ts";
 import type {
   Adapter,
   AgentStatus,
@@ -104,10 +103,13 @@ import {
   IMPORTED_AGENT,
   parseCommand,
   refuseJson,
+  SKILL_INDEX,
   splitGlobalOptions,
+  STORE_ACTIONS,
+  unknownCommand,
   usage,
 } from "./parse.ts";
-import type { CommandName, SETUP_OPTIONS } from "./parse.ts";
+import type { CommandName, SETUP_OPTIONS, SKILL_TOPIC_NAMES } from "./parse.ts";
 import SKILL from "./SKILL.md" with { type: "text" };
 import MCP_SKILL from "./skills/mcp.md" with { type: "text" };
 import { versionInfo, versionLine } from "./version.ts";
@@ -1129,8 +1131,6 @@ function cmdConsolidate(args: string[]): void {
   process.stdout.write(getConsolidatePrompt(store.root, history, from));
 }
 
-const STORE_ACTIONS = ["local", "home", "list"];
-
 function otherPlacement(placement: Placement): Placement {
   return placement === "local" ? "home" : "local";
 }
@@ -1462,13 +1462,29 @@ async function cmdStore(args: string[]): Promise<void> {
   );
 }
 
+/** The hook's command line, or the parser's refusal of it as `problem`: the hook never refuses, so the problem becomes the error it injects. */
+function hookLine(args: string[]): {
+  agent: string;
+  part: string;
+  global: boolean;
+  problem?: string;
+} {
+  try {
+    const {
+      values,
+      positionals: [agent = "", part = ""],
+    } = parseCommand("hook", args);
+    return { agent, part, global: values.global === true };
+  } catch (error) {
+    const [agent = "", part = ""] = args;
+    return { agent, part, global: false, problem: messageOf(error) };
+  }
+}
+
 /** Run by an agent's hooks, never by hand; it always exits 0. */
 async function cmdHook(args: string[]): Promise<void> {
-  const [agent = "", part = "", ...flags] = args;
   const { stdout, silence, note, stateProblem } = await runHook({
-    agent,
-    part,
-    global: flags.includes(GLOBAL_HOOK_FLAG),
+    ...hookLine(args),
     readPayload: () => stdinPayload(process.stdin.isTTY, readStdin),
     cwd: process.cwd(),
     // The agent decides where its global entry stays silent: beside the project's own.
@@ -1528,10 +1544,9 @@ const runMcp = async (args: string[]): Promise<void> => {
 };
 
 /** The guides for agents compiled into mdmem besides the main skill, by topic: each prints as the skill mdmem-<topic>. */
-const SKILL_TOPICS: Readonly<Record<string, string>> = { mcp: MCP_SKILL };
-
-/** The topic that prints the index of the guides instead of a guide (rule G1). */
-const SKILL_INDEX = "list";
+const SKILL_TOPICS: Readonly<
+  Record<(typeof SKILL_TOPIC_NAMES)[number], string>
+> = { mcp: MCP_SKILL };
 
 /** Each guide compiled into mdmem, the main skill first: its topic, the command that prints it and its description. */
 function skillGuides(): {
@@ -1591,7 +1606,7 @@ function cmdSkill(args: string[]): void {
     return;
   }
   const guide = Object.hasOwn(SKILL_TOPICS, topic)
-    ? SKILL_TOPICS[topic]
+    ? SKILL_TOPICS[topic as keyof typeof SKILL_TOPICS]
     : undefined;
   if (guide === undefined) {
     die(`no skill topic ${JSON.stringify(topic)}`, {
@@ -1615,7 +1630,6 @@ const COMMANDS: Record<CommandName, (args: string[]) => Promise<void> | void> =
     search: (args) => cmdSearch(args),
     reindex: (args) => cmdReindex(args),
     doctor: (args) => cmdDoctor(args),
-    check: (args) => cmdDoctor(args),
     consolidate: (args) => cmdConsolidate(args),
     setup: (args) => cmdSetup(args),
     enable: (args) => cmdWiring(args, "enable"),
@@ -1627,8 +1641,6 @@ const COMMANDS: Record<CommandName, (args: string[]) => Promise<void> | void> =
     version: (args) => cmdVersion(args),
     "--version": (args) => cmdVersion(args),
     "-V": (args) => cmdVersion(args),
-    // Unlisted, and kept until 1.0: -V is the version flag.
-    "-v": (args) => cmdVersion(args),
     "--skill": (args) => cmdSkill(args),
     "--contract": (args) => cmdContract(args),
     mcp: runMcp,
@@ -1697,10 +1709,7 @@ async function run(argv: string[]): Promise<void> {
     ? COMMANDS[named as CommandName]
     : undefined;
   if (!handler) {
-    throw usage(
-      `unknown command "${named}"`,
-      `${didYouMean(named, commandNames())}Run \`mdmem --help\` for the commands.`
-    );
+    throw unknownCommand(named, commandNames());
   }
   // Help is taken before any option parsing, so no parser's wording reaches the user.
   const page = asksForHelp(args) ? commandHelp(named) : undefined;

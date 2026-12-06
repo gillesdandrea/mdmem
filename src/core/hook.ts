@@ -291,6 +291,8 @@ export interface HookRequest {
   part: string;
   /** Whether the hook entry carries `--global`, the global scope's marker. */
   global: boolean;
+  /** Why the parser refused the hook's command line; the hook then injects it as the reason the memory did not load. */
+  problem?: string;
   /** Reads the hook payload, the JSON the agent sends on stdin. */
   readPayload: () => Promise<string>;
   /** Where to resolve the store when the payload names no cwd or does not parse. */
@@ -564,6 +566,9 @@ async function hookContext(
 export async function runHook(request: HookRequest): Promise<HookResult> {
   const event = partEvent(request.part);
   try {
+    if (request.problem !== undefined) {
+      throw new Error(request.problem);
+    }
     const result = await hookContext(request);
     if ("silence" in result) {
       return { stdout: "", ...result };

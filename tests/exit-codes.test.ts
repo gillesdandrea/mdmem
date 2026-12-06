@@ -127,6 +127,35 @@ describe("usage errors exit 2 in mdmem's own form", () => {
     );
   });
 
+  test("-v and check, removed in 0.5.0, are refused with the name that replaced each", () => {
+    for (const args of [["-v"], ["-C", root, "-v"], ["help", "-v"]]) {
+      const version = run(args);
+      expect([args, version.code, version.out, version.err]).toEqual([
+        args,
+        2,
+        "",
+        "mdmem: unknown option -v\nhint: Run `mdmem -V` for the version.\n",
+      ]);
+    }
+    for (const args of [["check"], ["check", "--help"], ["help", "check"]]) {
+      const check = run(args);
+      expect([args, check.code, check.out, check.err]).toEqual([
+        args,
+        2,
+        "",
+        'mdmem: unknown command "check"\nhint: Run `mdmem doctor`, which replaced check.\n',
+      ]);
+    }
+    expect(JSON.parse(run(["check", "--json"]).err)).toEqual({
+      schema: "mdmem.error/1",
+      error: {
+        code: "usage",
+        message: 'unknown command "check"',
+        hint: "Run `mdmem doctor`, which replaced check.",
+      },
+    });
+  });
+
   test("under --json, a usage error is one JSON line on stderr and stdout is empty", () => {
     const result = run(["--json", "add", "--forse"]);
     expect(result.code).toBe(2);
@@ -139,6 +168,20 @@ describe("usage errors exit 2 in mdmem's own form", () => {
         code: "usage",
         message: "unknown option --forse for mdmem add",
         hint: "Did you mean --force? Run `mdmem add --help` for its options.",
+      },
+    });
+  });
+});
+
+describe("mdmem hook never refuses", () => {
+  test("an option the parser refuses exits 0, and the hook injects the parser's message as the reason the memory did not load", () => {
+    const unknown = run(["hook", "codex", "index", "--globl"]);
+    expect([unknown.code, unknown.err]).toEqual([0, ""]);
+    expect(JSON.parse(unknown.out)).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "SessionStart",
+        additionalContext:
+          "mdmem could not load the memory: unknown option --globl for mdmem hook. Tell the user, who can run `mdmem status` to see why.",
       },
     });
   });

@@ -42,6 +42,11 @@ export function adapterIds(): string[] {
   return REGISTRY.map((a) => a.id);
 }
 
+/** Every name a wiring command takes for an agent: each id, then each alias. */
+export function agentNames(): string[] {
+  return [...adapterIds(), ...Object.keys(AGENT_ALIASES)];
+}
+
 /** The refusal of an agent id no adapter has, naming the known ones. */
 export function unknownAgent(
   id: string,

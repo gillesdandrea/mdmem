@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "mdmem.doctor/1",
   "title": "mdmem doctor --json",
-  "description": "The check's verdict, also for mdmem check. It exits 1 when the outcome is problems, 0 when it is ok. Every field is present; a field with no value is null.",
+  "description": "The check's verdict. It exits 1 when the outcome is problems, 0 when it is ok. Every field is present; a field with no value is null.",
   "type": "object",
   "properties": {
     "schema": { "const": "mdmem.doctor/1" },

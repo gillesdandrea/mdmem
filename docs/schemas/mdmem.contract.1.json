@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "mdmem.contract/1",
   "title": "mdmem --contract",
-  "description": "mdmem's command line as one object (brick CLI convention, rule G6): its version, its flags, each command with its flags, whether it writes, its schema ids and exit codes, the exit-code table and the guides for agents. It is built from the tables the parser, the help and the errors read. Every field is present; a field with no value is null.",
+  "description": "mdmem's command line as one object (brick CLI convention, rule G6): its version, its flags, each command with its flags, its arguments, whether it writes, whether it takes -C, its schema ids and exit codes, the exit-code table and the guides for agents. It is built from the tables the parser, the help and the errors read. Every field is present; a field with no value is null.",
   "type": "object",
   "properties": {
     "schema": {
@@ -86,9 +86,13 @@
               "type": "string"
             }
           },
+          "takes_dir": {
+            "type": "boolean",
+            "description": "Whether -C <dir> before the command applies to it; mdmem refuses -C before the others with a usage error."
+          },
           "arguments": {
             "type": "object",
-            "description": "How many positional arguments the command takes.",
+            "description": "How many positional arguments the command takes, and the values they take.",
             "properties": {
               "min": {
                 "type": "integer"
@@ -96,9 +100,16 @@
               "max": {
                 "type": ["integer", "null"],
                 "description": "null when there is no limit."
+              },
+              "values": {
+                "type": "array",
+                "description": "The values each argument takes, when only some are, such as the agents' names; else empty.",
+                "items": {
+                  "type": "string"
+                }
               }
             },
-            "required": ["min", "max"],
+            "required": ["min", "max", "values"],
             "additionalProperties": false
           },
           "flags": {
@@ -136,6 +147,7 @@
           "writes",
           "schemas",
           "exits",
+          "takes_dir",
           "arguments",
           "flags"
         ],

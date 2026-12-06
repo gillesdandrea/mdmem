@@ -92,7 +92,8 @@ interface Command {
   writes: boolean;
   schemas: string[];
   exits: string[];
-  arguments: { min: number; max: number | null };
+  takes_dir: boolean;
+  arguments: { min: number; max: number | null; values: string[] };
   flags: Flag[];
 }
 
@@ -246,6 +247,93 @@ describe("the contract gives each command's flags and arguments", () => {
           expect.stringContaining(`mdmem ${name} needs `),
         ]);
       }
+    }
+  });
+});
+
+describe("the contract leaves out the names removed in 0.5.0", () => {
+  test("-v is no alias of version, and check none of doctor", () => {
+    const of = contract();
+    expect(commandNames(of)).not.toContain("-v");
+    expect(commandNames(of)).not.toContain("check");
+    const aliases = Object.fromEntries(
+      of.commands.map(({ name, aliases: names }) => [name, names])
+    );
+    expect(aliases.version).toEqual(["--version", "-V"]);
+    expect(aliases.doctor).toEqual([]);
+  });
+});
+
+describe("the contract says which commands take -C and which values their arguments take", () => {
+  test("-C before a command that takes it runs the command, and before one that does not is refused", () => {
+    const of = contract();
+    expect(
+      of.commands
+        .filter((command) => !command.takes_dir)
+        .map(({ name }) => name)
+    ).toEqual(["mcp", "hook"]);
+    for (const { name, takes_dir } of of.commands) {
+      const result = run("-C", root, name, "--help");
+      expect([name, result.code, result.err]).toEqual(
+        takes_dir
+          ? [name, 0, ""]
+          : [
+              name,
+              2,
+              expect.stringContaining(`-C does not apply to mdmem ${name}`),
+            ]
+      );
+    }
+  });
+
+  test("a command accepts each value it lists for its arguments, and refuses another", () => {
+    const agents = ["claude-code", "bob", "codex", "claude"];
+    const of = contract();
+    const listed = Object.fromEntries(
+      of.commands
+        .filter(({ arguments: count }) => count.values.length > 0)
+        .map(({ name, arguments: count }) => [name, count.values])
+    );
+    expect(listed).toEqual({
+      setup: agents,
+      enable: agents,
+      disable: agents,
+      store: ["local", "home", "list"],
+      import: ["claude-code"],
+      "--skill": ["list", "mcp"],
+    });
+    for (const [name, values] of Object.entries(listed)) {
+      for (const value of values) {
+        const result = run(name, value);
+        expect([name, value, result.err]).toEqual([
+          name,
+          value,
+          expect.not.stringContaining(JSON.stringify(value)),
+        ]);
+      }
+      const other = run(name, "no-such-value");
+      expect([name, other.code === 0, other.err]).toEqual([
+        name,
+        false,
+        expect.stringContaining('"no-such-value"'),
+      ]);
+    }
+  });
+});
+
+describe("the contract's error schema has a shape file", () => {
+  test("a usage error and a not-found error under --json match it", async () => {
+    const shape = await shapeOf(contract().error_schema);
+    for (const args of [
+      ["list", "--no-such-flag", "--json"],
+      ["read", "no-such-memory", "--json"],
+    ]) {
+      const result = run(...args);
+      expect([args, result.out]).toEqual([args, ""]);
+      expect([args, mismatches(JSON.parse(result.err), shape)]).toEqual([
+        args,
+        [],
+      ]);
     }
   });
 });

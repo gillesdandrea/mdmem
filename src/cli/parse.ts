@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import type { ParseArgsOptionsConfig } from "node:util";
 
-import { adapterIds } from "../adapters/index.ts";
+import { adapterIds, agentNames } from "../adapters/index.ts";
 import { MEMORY_TYPES } from "../core/memory.ts";
 import { RefusalError } from "../core/refusal.ts";
 
@@ -18,12 +18,23 @@ export interface Positionals {
   needs?: string;
   /** The command line that has them, such as `mdmem read <name>`. */
   form?: string;
+  /** The values each argument takes, when only some are. The command's handler refuses another. */
+  values?: readonly string[];
 }
 
 const NONE: Positionals = { min: 0, max: 0 };
 
 /** The agent `mdmem import` imports from, the only one that keeps memories of its own per project. */
 export const IMPORTED_AGENT = "claude-code";
+
+/** The actions `mdmem store` takes. */
+export const STORE_ACTIONS: readonly string[] = ["local", "home", "list"];
+
+/** The topic of `mdmem --skill` that prints the index of the guides instead of a guide (rule G1). */
+export const SKILL_INDEX = "list";
+
+/** The topics of the guides compiled into mdmem besides the main skill: each prints as the skill mdmem-<topic>. */
+export const SKILL_TOPIC_NAMES = ["mcp"] as const;
 
 /** The edit distance between `a` and `b`: insertions, deletions and substitutions. */
 function distance(a: string, b: string): number {
@@ -70,6 +81,36 @@ export function didYouMean(
 ): string {
   const near = nearest(name, candidates);
   return near === undefined ? "" : `Did you mean ${near}? `;
+}
+
+/** The names that ran a command until mdmem 0.5.0, each with the one that replaced it. */
+const REMOVED_NAMES: Readonly<
+  Record<string, { refusal: string; hint: string }>
+> = {
+  "-v": {
+    refusal: "unknown option -v",
+    hint: "Run `mdmem -V` for the version.",
+  },
+  check: {
+    refusal: 'unknown command "check"',
+    hint: "Run `mdmem doctor`, which replaced check.",
+  },
+};
+
+/** The usage error for `name`, which no command has: a removed name gets its replacement, any other the nearest of `candidates`. */
+export function unknownCommand(
+  name: string,
+  candidates: readonly string[]
+): RefusalError {
+  const removed = Object.hasOwn(REMOVED_NAMES, name)
+    ? REMOVED_NAMES[name]
+    : undefined;
+  return removed === undefined
+    ? usage(
+        `unknown command "${name}"`,
+        `${didYouMean(name, candidates)}Run \`mdmem --help\` for the commands.`
+      )
+    : usage(removed.refusal, removed.hint);
 }
 
 /** The arguments before `--`, the only ones that can be options. */
@@ -255,6 +296,9 @@ export const JSON_OPTION = {
 
 const ANY: Positionals = { min: 0, max: Number.POSITIVE_INFINITY };
 
+/** The agents a wiring command names: any number, each one of the agents' names. */
+const AGENTS: Positionals = { ...ANY, values: agentNames() };
+
 /** The one positional of `read`, `edit` and `delete`: a memory's name. */
 function memoryName(command: string): Positionals {
   return {
@@ -355,7 +399,6 @@ export const COMMAND_LINES = {
     schemas: ["mdmem.reindex/1"],
   },
   doctor: DOCTOR,
-  check: DOCTOR,
   consolidate: {
     options: CONSOLIDATE_OPTIONS,
     positionals: NONE,
@@ -365,19 +408,19 @@ export const COMMAND_LINES = {
   },
   setup: {
     options: SETUP_OPTIONS,
-    positionals: ANY,
+    positionals: AGENTS,
     writes: true,
     schemas: ["mdmem.setup/1"],
   },
   enable: {
     options: WIRING_OPTIONS,
-    positionals: ANY,
+    positionals: AGENTS,
     writes: true,
     schemas: ["mdmem.enable/1"],
   },
   disable: {
     options: WIRING_OPTIONS,
-    positionals: ANY,
+    positionals: AGENTS,
     writes: true,
     schemas: ["mdmem.disable/1"],
   },
@@ -389,7 +432,7 @@ export const COMMAND_LINES = {
   },
   store: {
     options: JSON_OPTION,
-    positionals: { min: 0, max: 1 },
+    positionals: { min: 0, max: 1, values: STORE_ACTIONS },
     writes: true,
     schemas: [
       "mdmem.store/1",
@@ -405,6 +448,7 @@ export const COMMAND_LINES = {
       max: 1,
       needs: "the agent to import from",
       form: `mdmem import ${IMPORTED_AGENT}`,
+      values: [IMPORTED_AGENT],
     },
     writes: true,
     schemas: ["mdmem.import/1"],
@@ -418,10 +462,13 @@ export const COMMAND_LINES = {
   version: VERSION,
   "--version": VERSION,
   "-V": VERSION,
-  "-v": VERSION,
   "--skill": {
     options: JSON_OPTION,
-    positionals: { min: 0, max: 1 },
+    positionals: {
+      min: 0,
+      max: 1,
+      values: [SKILL_INDEX, ...SKILL_TOPIC_NAMES],
+    },
     writes: false,
     schemas: ["mdmem.skill.list/1"],
   },
@@ -521,7 +568,7 @@ export function parseCommandLine(argv: readonly string[]): void {
     return;
   }
   if (!Object.hasOwn(COMMAND_LINES, command)) {
-    throw usage(`unknown command "${command}"`, "Run `mdmem --help`.");
+    throw unknownCommand(command, []);
   }
   if (asksForHelp(args)) {
     return;

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mdmem.error/1",
+  "title": "An mdmem error under --json",
+  "description": "What a failing command prints under --json: one line on stderr, with stdout empty (brick CLI convention, rule D2). A usage error takes this form too. The exit status is the code of the error's slug in the contract's exit_codes. Every field is present; a field with no value is null.",
+  "type": "object",
+  "properties": {
+    "schema": { "const": "mdmem.error/1" },
+    "error": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The error's slug, such as usage or not-found: one of the slugs in the contract's exit_codes."
+        },
+        "message": {
+          "type": "string",
+          "description": "The cause, as the text form prints it after mdmem: ."
+        },
+        "hint": {
+          "type": ["string", "null"],
+          "description": "The fix, as the text form prints it after hint: ; null when there is none."
+        }
+      },
+      "required": ["code", "message", "hint"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["schema", "error"],
+  "additionalProperties": false
+}
