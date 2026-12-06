@@ -27,7 +27,7 @@ The maintainer's workspace is `mdmem.wt/`, managed with worktrunk (`wt`): a bare
 | Start a change | Claude Code: `wt pull-main`, then `EnterWorktree` with `name: <branch>`. Codex and Bob: the session already runs in `mdmem.wt/<branch>/`; work there |
 | Check | `bun run all:check`, in the branch worktree |
 | Publish | `git push -u origin <branch>`, then `gh pr create` |
-| Merge | `gh pr merge <number> --squash`, once CI's `check` passes |
+| Merge | `orchestra merge <number>`, once CI's `check` passes; follow the `→` lines it prints, details in `orchestra --skill` |
 | After the merge | [After a merge](docs/agents/git-workflow.md#after-a-merge) |
 
 In Claude Code, `.claude/hooks/protect-main.sh` blocks edits in `main/`, commits on `main`, pushes to `main` and `wt merge` into `main`. It sees the Edit and Write tools, not shell writes (`sed -i`, `>`): make those in the branch worktree too. Codex and Bob have no such hook.
