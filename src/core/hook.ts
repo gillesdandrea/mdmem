@@ -60,8 +60,45 @@ import { LINE_BREAK_RE, messageOf, oneLine } from "./text.ts";
  */
 
 /** The supported agents, in the order mdmem lists them: only those with session-start hooks. The adapter registry is built from this list. */
-export const HOOK_AGENTS = ["claude-code", "bob", "codex"] as const;
+export const HOOK_AGENTS = ["claude", "bob", "codex"] as const;
 export type HookAgent = (typeof HOOK_AGENTS)[number];
+
+/** Former names of agents, accepted wherever the current ones are until 1.0 (rule B3): `claude-code` was Claude Code's id up to 0.4. */
+export const FORMER_AGENT_NAMES: Readonly<Record<string, HookAgent>> = {
+  "claude-code": "claude",
+};
+
+/**
+ * The name each agent's hook commands carry. Claude Code's keep its former name
+ * until 1.0: mdmem 0.4 and earlier refuse `mdmem hook claude`, and a project's
+ * settings are committed and run by every teammate's mdmem. Session state is kept
+ * under this name too, so a session reaches the same state under either name.
+ */
+export const WIRED_NAMES: Readonly<Record<HookAgent, string>> = {
+  claude: "claude-code",
+  bob: "bob",
+  codex: "codex",
+};
+
+/** The former names of `agent`. */
+export function formerNames(agent: HookAgent): string[] {
+  return Object.keys(FORMER_AGENT_NAMES).filter(
+    (name) => FORMER_AGENT_NAMES[name] === agent
+  );
+}
+
+/** The agent `name` names, by its id or a former name. */
+export function hookAgentNamed(name: string): HookAgent | undefined {
+  return (
+    HOOK_AGENTS.find((agent) => agent === name) ?? FORMER_AGENT_NAMES[name]
+  );
+}
+
+/** The agent's name in session state: its wired name, whichever name the hook runs under. */
+function stateAgent(name: string): string {
+  const agent = hookAgentNamed(name);
+  return agent === undefined ? name : WIRED_NAMES[agent];
+}
 
 /** The parts that speak on SessionStart, in the order an agent's hooks run them. */
 export const SESSION_START_PARTS = ["protocol", "index"] as const;
@@ -339,7 +376,8 @@ async function sessionStore(
   cwd: string
 ): Promise<SessionStore> {
   const location = locateStore(cwd);
-  const agent = oneOf(request.agent, HOOK_AGENTS, "agent");
+  const agent =
+    hookAgentNamed(request.agent) ?? oneOf(request.agent, HOOK_AGENTS, "agent");
   const part = oneOf(request.part, HOOK_PARTS, "part");
   // The work tree as `mdmem enable --project` wires it: the session's own, else the project's directory.
   const projectRoot = (): string => workTreeRoot(cwd) ?? location.root;
@@ -369,8 +407,9 @@ function shellQuote(text: string): string {
 function noPayloadSilence(request: HookRequest): string {
   // A command with an unknown agent or part would fail once piped, so the hint names the mistake instead.
   const unknown =
-    unknownName(request.agent, HOOK_AGENTS, "agent") ??
-    unknownName(request.part, HOOK_PARTS, "part");
+    (hookAgentNamed(request.agent) === undefined
+      ? unknownName(request.agent, HOOK_AGENTS, "agent")
+      : undefined) ?? unknownName(request.part, HOOK_PARTS, "part");
   if (unknown !== undefined) {
     return `no hook payload on stdin, and ${unknown}.`;
   }
@@ -416,7 +455,11 @@ function sessionFileOf(
   payload: HookPayload,
   sessionId: string
 ): { file: string } | { problem: string } {
-  const key = { agent: request.agent, sessionId, agentId: payload.agentId };
+  const key = {
+    agent: stateAgent(request.agent),
+    sessionId,
+    agentId: payload.agentId,
+  };
   const unusable = unusableKey(key);
   return unusable === undefined
     ? { file: sessionFile(request.sessionsDir, key) }
@@ -446,7 +489,7 @@ async function saveSessionState(
     const previous = await readSessionState(file, store.root);
     await writeSessionState(file, {
       version: SESSION_STATE_VERSION,
-      agent: request.agent,
+      agent: stateAgent(request.agent),
       store: store.root,
       snapshot: await snapshotOf(store, previous?.snapshot),
       lastInjection: new Date().toISOString(),
@@ -489,7 +532,7 @@ async function promptContext(
       // The state is written before the output is printed: a dropped output loses a delta rather than repeating it (ADR 0002).
       await writeSessionState(target.file, {
         version: SESSION_STATE_VERSION,
-        agent: request.agent,
+        agent: stateAgent(request.agent),
         store: store.root,
         snapshot: found.snapshot,
         lastInjection: new Date().toISOString(),

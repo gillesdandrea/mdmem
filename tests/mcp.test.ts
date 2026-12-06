@@ -160,7 +160,7 @@ function versionOfResult(result: { structuredContent?: unknown }): string {
   return (result.structuredContent as { version: string }).version;
 }
 
-/** Claude Code's global hook entry for `part`, as `mdmem enable claude-code` writes it. */
+/** Claude Code's global hook entry for `part`, as `mdmem enable claude` writes it. */
 function globalClaudeHook(part: string): object {
   return {
     matcher: "startup|clear|compact",
@@ -1236,7 +1236,7 @@ describe("mcp server", () => {
       await expect(
         client.getPrompt({ name: "consolidate", arguments: { agent: "nope" } })
       ).rejects.toThrow(
-        'unknown agent "nope". Name one of the known agents: claude-code, bob, codex.'
+        'unknown agent "nope". Name one of the known agents: claude, bob, codex.'
       );
     });
   });

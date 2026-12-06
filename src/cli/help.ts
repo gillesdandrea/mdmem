@@ -1,9 +1,13 @@
 import { adapterIds } from "../adapters/index.ts";
+import { SETUP_ORDER } from "../adapters/setup.ts";
 import { EXIT_CODES } from "../core/exit-codes.ts";
 import type { ExitSlug } from "../core/exit-codes.ts";
 import { HOOK_AGENTS, HOOK_PARTS } from "../core/hook.ts";
 import { MEMORY_TYPES } from "../core/memory.ts";
 import { DIR_FLAG, takesDir } from "./parse.ts";
+
+/** The line under each list of agents naming the former name it still takes (rule B3). */
+const FORMER_NAME = "claude-code, the former name of claude, works until 1.0";
 
 /**
  * The CLI's help: the top-level page, which lists the commands in three groups by
@@ -61,7 +65,7 @@ const WIRING_FILES: Section = {
   heading: "Files, in the global scope, then the project scope:",
   rows: [
     [
-      "claude-code",
+      "claude",
       "~/.claude/settings.json and ~/.claude.json ($CLAUDE_CONFIG_DIR when set); .claude/settings.json and .mcp.json",
     ],
     [
@@ -84,7 +88,7 @@ const WIRING_REFUSALS = [
 
 const AGENTS: Section = {
   heading: "Agents:",
-  lines: [adapterIds().join(", ")],
+  lines: [adapterIds().join(", "), FORMER_NAME],
 };
 
 /** The --json row of a command whose result has the schema id `schema`, and what the object holds. */
@@ -153,7 +157,7 @@ const PAGES: Record<string, CommandPage> = {
       SCOPES,
       WIRING_FILES,
       SKILL_STUBS,
-      { heading: "Agents:", lines: ["claude (or claude-code), codex, bob"] },
+      { heading: "Agents:", lines: [SETUP_ORDER.join(", "), FORMER_NAME] },
     ],
     example: "mdmem setup claude codex --dry-run",
     refuses: [
@@ -191,7 +195,7 @@ const PAGES: Record<string, CommandPage> = {
       WIRING_FILES,
       AGENTS,
     ],
-    example: "mdmem enable claude-code codex --project",
+    example: "mdmem enable claude codex --project",
     refuses: [
       ...WIRING_REFUSALS,
       "a key of mdmem's holds another value, such as another mcpServers.mdmem or autoMemoryEnabled: true",
@@ -279,7 +283,7 @@ const PAGES: Record<string, CommandPage> = {
         heading: "Past sessions, by agent:",
         rows: [
           [
-            "claude-code",
+            "claude",
             "its project directory in $CLAUDE_CONFIG_DIR/projects or ~/.claude/projects",
           ],
           [
@@ -289,6 +293,7 @@ const PAGES: Record<string, CommandPage> = {
           ["bob", "keeps the generic line"],
         ],
       },
+      { heading: "Former name:", lines: [FORMER_NAME] },
     ],
     example: 'codex "$(mdmem consolidate --agent codex)"',
     refuses: [
@@ -448,7 +453,10 @@ const PAGES: Record<string, CommandPage> = {
       {
         heading: "Arguments:",
         rows: [
-          ["<agent>", HOOK_AGENTS.join(", ")],
+          [
+            "<agent>",
+            `${HOOK_AGENTS.join(", ")}; the hooks setup and enable write run claude as claude-code, its former name, which mdmem 0.4 and earlier also take`,
+          ],
           ["<part>", HOOK_PARTS.join(", ")],
         ],
       },
@@ -462,25 +470,25 @@ const PAGES: Record<string, CommandPage> = {
         ],
       },
     ],
-    example: `echo '{"hook_event_name":"SessionStart"}' | mdmem hook claude-code index`,
+    example: `echo '{"hook_event_name":"SessionStart"}' | mdmem hook claude index`,
     refuses: [
       "never: it exits 0, and an error becomes a one-line context saying why the memory could not be loaded",
     ],
     exits: "always-0",
   },
   import: {
-    usage: "mdmem import claude-code [--json]",
+    usage: "mdmem import claude [--json]",
     about:
-      "Copy the memories Claude Code kept for the project into its store, creating the store when there is none, whether or not Claude Code is enabled for mdmem. A file the store already holds keeps the store's version, and Claude's other version is listed as left behind. Each run imports again: a memory deleted from the store since the last run is copied back and listed. Claude's directories are only read, and an existing store is backed up first. A last line, → <command>, names each command left to run: mdmem consolidate when memories from more than one place were merged, and mdmem enable claude-code while Claude Code is not enabled.",
+      "Copy the memories Claude Code kept for the project into its store, creating the store when there is none, whether or not Claude Code is enabled for mdmem. A file the store already holds keeps the store's version, and Claude's other version is listed as left behind. Each run imports again: a memory deleted from the store since the last run is copied back and listed. Claude's directories are only read, and an existing store is backed up first. A last line, → <command>, names each command left to run: mdmem consolidate when memories from more than one place were merged, and mdmem enable claude while Claude Code is not enabled.",
     sections: [
       jsonOption(
         "mdmem.import/1",
         "what it copied, renamed, left behind and skipped, and the commands left to run in next"
       ),
     ],
-    example: "mdmem import claude-code",
+    example: "mdmem import claude",
     refuses: [
-      "an agent other than claude-code, the only one that keeps memories of its own per project",
+      "an agent other than claude: only Claude Code keeps memories of its own per project",
     ],
     exits: ["failed"],
   },
@@ -612,7 +620,7 @@ const GROUPS: readonly { heading: string; rows: readonly Row[] }[] = [
         "Show the store's placement, move it, or list the home stores",
       ],
       [
-        "import claude-code",
+        "import claude",
         "Import Claude Code's memories of the project into the store",
       ],
       ["doctor", "Check the store and the agents' wiring"],

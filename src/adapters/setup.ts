@@ -28,18 +28,14 @@ export const SKILL_NAME = "mdmem";
 const STUB_KEY = "mdmem-stub";
 const STUB_VERSION = "1";
 
-/** The name each agent has on setup's command line and in its report (rule G3); `claude-code` names Claude Code too. */
-export const SETUP_NAMES: Readonly<Record<HookAgent, string>> = {
-  "claude-code": "claude",
-  codex: "codex",
-  bob: "bob",
-};
+/** The agents in the order setup names them (rule G3): `mdmem setup claude codex bob`. */
+export const SETUP_ORDER: readonly HookAgent[] = ["claude", "codex", "bob"];
 
 /** Where each agent reads skills: a user-wide directory, and one relative to the project's root. */
 const SKILL_DIRS: Readonly<
   Record<HookAgent, { user: (ctx: UserContext) => string; project: string }>
 > = {
-  "claude-code": {
+  claude: {
     user: (ctx) => join(claudeConfigDir(ctx), "skills"),
     project: join(".claude", "skills"),
   },
@@ -241,7 +237,7 @@ export async function planAgentSetup(
   const skillPart = partReport("skill", skill, [shown], mode);
   return {
     report: {
-      name: SETUP_NAMES[adapter.id],
+      name: adapter.id,
       title: adapter.title,
       parts: [hooksPart, skillPart],
     },

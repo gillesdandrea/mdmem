@@ -43,7 +43,7 @@
       "items": {
         "type": "object",
         "properties": {
-          "id": { "enum": ["claude-code", "bob", "codex"] },
+          "id": { "enum": ["claude", "bob", "codex"] },
           "title": { "type": "string" },
           "enabled": {
             "type": "boolean",

@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import packageJson from "../../package.json" with { type: "json" };
 import { CODEX_HOME_ENV } from "../adapters/codex.ts";
-import { adapterIds, getAdapter, unknownAgent } from "../adapters/index.ts";
+import { adapterIds, adapterNamed, unknownAgent } from "../adapters/index.ts";
 import {
   adapterContext,
   checkProject,
@@ -657,7 +657,7 @@ export async function startMcpServer(): Promise<void> {
       }),
     },
     ({ agent, from }): GetPromptResult => {
-      const adapter = agent === undefined ? undefined : getAdapter(agent);
+      const adapter = agent === undefined ? undefined : adapterNamed(agent);
       if (agent !== undefined && adapter === undefined) {
         throw new Error(refusalText(unknownAgent(agent)));
       }

@@ -13,7 +13,7 @@
 import { isAbsolute } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { PROMPT_PART, SESSION_START_PARTS } from "../core/hook.ts";
+import { PROMPT_PART, SESSION_START_PARTS, WIRED_NAMES } from "../core/hook.ts";
 import type {
   HookAgent,
   HookPart,
@@ -220,13 +220,13 @@ export const MCP_SERVER_IDENTITY: KeyIdentity = {
 /** The marker of a global hook entry, which project entries leave out: a hook run without it is the project's own and never defers (ADR 0004). */
 export const GLOBAL_HOOK_FLAG = "--global";
 
-/** The command of the agent's hook that injects `part`; a global entry's carries GLOBAL_HOOK_FLAG. */
+/** The command of the agent's hook that injects `part`, under the agent's wired name; a global entry's carries GLOBAL_HOOK_FLAG. */
 export function hookCommand(
   agent: HookAgent,
   part: HookPart,
   global = false
 ): string {
-  return `mdmem hook ${agent} ${part}${global ? ` ${GLOBAL_HOOK_FLAG}` : ""}`;
+  return `mdmem hook ${WIRED_NAMES[agent]} ${part}${global ? ` ${GLOBAL_HOOK_FLAG}` : ""}`;
 }
 
 /** The commands of the agent's session-start hooks, one per part; the prompt part's entry is the agent's UserPromptSubmit group. */

@@ -1655,7 +1655,7 @@ describe("cli", () => {
       expect(nope.code).toBe(2);
       expect(nope.out).toBe("");
       expect(nope.err).toBe(
-        'mdmem: unknown agent "nope"\nhint: Name one of the known agents: claude-code, bob, codex.\n'
+        'mdmem: unknown agent "nope"\nhint: Name one of the known agents: claude, bob, codex.\n'
       );
     });
   });
@@ -1890,7 +1890,9 @@ describe("cli", () => {
       expect(page.code).toBe(0);
       expect(page.out).toContain("\n  global ");
       expect(page.out).toContain("\n  project ");
-      expect(page.out).toContain("Agents:\n  claude-code, bob, codex\n");
+      expect(page.out).toContain(
+        "Agents:\n  claude, bob, codex\n  claude-code, the former name of claude, works until 1.0\n"
+      );
     });
   });
 
@@ -1960,9 +1962,9 @@ describe("cli", () => {
       expect(all.out).toEndWith(
         [
           "",
-          "Not found, skipped: claude-code",
+          "Not found, skipped: claude",
           "  mdmem looks for each agent's command on PATH and for its config directory.",
-          "  To enable one anyway: mdmem enable claude-code",
+          "  To enable one anyway: mdmem enable claude",
           "",
           "Next: start a new session in each agent. `mdmem status` shows the wiring.",
           "",
@@ -2041,7 +2043,7 @@ describe("cli", () => {
       const all = runCliWith(root, ["enable", "--all"], env);
       expect(all.code).toBe(0);
       expect(all.out).toBe(
-        "No supported agent found on this machine.\n  mdmem looks for each agent's command on PATH and for its config directory.\n  To enable one anyway: mdmem enable claude-code\n"
+        "No supported agent found on this machine.\n  mdmem looks for each agent's command on PATH and for its config directory.\n  To enable one anyway: mdmem enable claude\n"
       );
       expect(existsSync(join(root, CLAUDE_SETTINGS))).toBe(false);
       expect(existsSync(join(root, ".bob"))).toBe(false);
@@ -2065,7 +2067,7 @@ describe("cli", () => {
         const enable = runCli(root, "enable", id);
         expect(enable.code).toBe(2);
         expect(enable.err).toBe(
-          `mdmem: unknown agent "${id}"\nhint: Name one of the known agents: claude-code, bob, codex.\n`
+          `mdmem: unknown agent "${id}"\nhint: Name one of the known agents: claude, bob, codex.\n`
         );
       }
     });
@@ -2235,7 +2237,7 @@ describe("cli", () => {
       );
       expect(unknown.code).toBe(2);
       expect(unknown.err).toBe(
-        'mdmem: unknown agent "cursor"\nhint: Name one of the known agents: claude-code, bob, codex.\n'
+        'mdmem: unknown agent "cursor"\nhint: Name one of the known agents: claude, bob, codex.\n'
       );
       expect(existsSync(join(root, ".bob"))).toBe(false);
 
@@ -2542,7 +2544,7 @@ describe("hook", () => {
       expect(runHookCli(root, "bar", "", "foo")).toEqual({
         code: 0,
         out: "",
-        err: 'mdmem hook printed nothing: no hook payload on stdin, and unknown agent "foo" for mdmem hook (expected claude-code, bob, codex).\n',
+        err: 'mdmem hook printed nothing: no hook payload on stdin, and unknown agent "foo" for mdmem hook (expected claude, bob, codex).\n',
       });
     });
   });
@@ -3624,7 +3626,7 @@ describe("status and check", () => {
       ) as Record<string, unknown>;
       await writeFile(settings, JSON.stringify(rest), "utf-8");
       expect(await projectProblems(ctx)).toEqual([
-        `Claude Code's auto memory is on: autoMemoryEnabled is not false in .claude/settings.json, ${AUTO_MEMORY_CONSEQUENCE}. Run \`mdmem enable claude-code --project\`.`,
+        `Claude Code's auto memory is on: autoMemoryEnabled is not false in .claude/settings.json, ${AUTO_MEMORY_CONSEQUENCE}. Run \`mdmem enable claude --project\`.`,
       ]);
       // with the project silent, the user's settings in CLAUDE_CONFIG_DIR decide
       const user = join(ctx.env.CLAUDE_CONFIG_DIR ?? "", "settings.json");
@@ -3718,7 +3720,7 @@ describe("status and check", () => {
         return status.agents.find(({ title }) => title === "Claude Code")
           ?.warnings;
       };
-      const warning = `Claude Code reads .claude/settings.json only from the folder it is started in. Started here, below ${root}, its sessions get no memory protocol and no index, its own auto memory stays on unless your user settings turn it off, and the mdmem tools ask for permission. Start Claude Code at ${root}, or run \`mdmem enable claude-code\` to wire it in every folder.`;
+      const warning = `Claude Code reads .claude/settings.json only from the folder it is started in. Started here, below ${root}, its sessions get no memory protocol and no index, its own auto memory stays on unless your user settings turn it off, and the mdmem tools ask for permission. Start Claude Code at ${root}, or run \`mdmem enable claude\` to wire it in every folder.`;
       expect(await claudeWarnings()).toEqual([warning]);
       // at the root there is nothing to warn about
       const atRoot = await projectStatus(ctx);
@@ -3852,7 +3854,7 @@ describe("status and check", () => {
       await rm(join(root, CODEX_HOOKS_FILE));
 
       expect(await projectProblems(ctx)).toEqual([
-        'Claude Code: missing SessionStart hook "mdmem hook claude-code protocol" (.claude/settings.json), so its sessions start without the memory protocol. Run `mdmem enable claude-code --project`.',
+        'Claude Code: missing SessionStart hook "mdmem hook claude-code protocol" (.claude/settings.json), so its sessions start without the memory protocol. Run `mdmem enable claude --project`.',
         "Claude Code: .claude/settings.json sets disableAllHooks to true, so Claude Code runs no hooks and its sessions start without the memory protocol and the index. Remove that setting.",
         "IBM Bob: .bob/settings.json sets disableWorkspaceHooks to true, so Bob runs none of the workspace's hooks and its sessions start without the memory protocol and the index. Remove that setting.",
         `Codex CLI: missing SessionStart hooks "mdmem hook codex protocol", "mdmem hook codex index" (${CODEX_HOOKS_FILE}), UserPromptSubmit hook "mdmem hook codex prompt" (${CODEX_HOOKS_FILE}), so its sessions start without the memory protocol and the index. Run \`mdmem enable codex --project\`.`,
@@ -3920,7 +3922,7 @@ describe("status and check", () => {
       const cache = join(ctx.home, ".cache", "mdmem", "sessions");
       await mkdir(cache, { recursive: true });
       const files: Record<HookAgent, Record<Scope, string>> = {
-        "claude-code": {
+        claude: {
           global: join(ctx.env.CLAUDE_CONFIG_DIR ?? "", "settings.json"),
           project: CLAUDE_SETTINGS,
         },
@@ -3940,7 +3942,7 @@ describe("status and check", () => {
         for (const scope of ["global", "project"] as const) {
           const file = files[adapter.id][scope];
           const path = scope === "global" ? file : join(root, file);
-          const label = `UserPromptSubmit hook "mdmem hook ${adapter.id} prompt${scope === "global" ? " --global" : ""}"`;
+          const label = `UserPromptSubmit hook "mdmem hook ${adapter.id === "claude" ? "claude-code" : adapter.id} prompt${scope === "global" ? " --global" : ""}"`;
           const entryOf = (status: AgentStatus) =>
             scopeEntries(status, scope).find((entry) => entry.label === label);
           // oxlint-disable-next-line no-await-in-loop -- one agent and scope at a time
@@ -4064,8 +4066,8 @@ describe("status and check", () => {
       await writeFile(join(root, MCP_CONFIG), "{ broken", "utf-8");
       const problems = [
         `Claude Code: ${MCP_CONFIG} is not valid JSON (JSON Parse error: Expected '}'): fix it, then run the check again`,
-        `Claude Code: missing SessionStart hook "mdmem hook claude-code protocol" (${CLAUDE_SETTINGS}), SessionStart hook "mdmem hook claude-code index" (${CLAUDE_SETTINGS}), UserPromptSubmit hook "mdmem hook claude-code prompt" (${CLAUDE_SETTINGS}), so its sessions start without the memory protocol and the index. Fix ${MCP_CONFIG}, then run \`mdmem enable claude-code --project\`.`,
-        `Claude Code's auto memory is on: autoMemoryEnabled is not false in ${CLAUDE_SETTINGS}, ${AUTO_MEMORY_CONSEQUENCE}. Fix ${MCP_CONFIG}, then run \`mdmem enable claude-code --project\`.`,
+        `Claude Code: missing SessionStart hook "mdmem hook claude-code protocol" (${CLAUDE_SETTINGS}), SessionStart hook "mdmem hook claude-code index" (${CLAUDE_SETTINGS}), UserPromptSubmit hook "mdmem hook claude-code prompt" (${CLAUDE_SETTINGS}), so its sessions start without the memory protocol and the index. Fix ${MCP_CONFIG}, then run \`mdmem enable claude --project\`.`,
+        `Claude Code's auto memory is on: autoMemoryEnabled is not false in ${CLAUDE_SETTINGS}, ${AUTO_MEMORY_CONSEQUENCE}. Fix ${MCP_CONFIG}, then run \`mdmem enable claude --project\`.`,
       ];
       const status = await claudeCodeAdapter.status(ctx);
       expect(status.problems).toEqual(problems);
@@ -4074,9 +4076,9 @@ describe("status and check", () => {
       expect(project.wiringProblems).toEqual(problems);
       // No adapter reports two such files today; the advice joins them in order.
       expect(
-        enableAdvice("claude-code", "project", [MCP_CONFIG, CLAUDE_SETTINGS])
+        enableAdvice("claude", "project", [MCP_CONFIG, CLAUDE_SETTINGS])
       ).toBe(
-        `. Fix ${MCP_CONFIG} and ${CLAUDE_SETTINGS}, then run \`mdmem enable claude-code --project\`.`
+        `. Fix ${MCP_CONFIG} and ${CLAUDE_SETTINGS}, then run \`mdmem enable claude --project\`.`
       );
     });
   });
@@ -4093,7 +4095,7 @@ describe("status and check", () => {
       const status = await claudeCodeAdapter.status(ctx);
       expect(status.problems).toEqual([
         "Claude Code: .claude/settings.local.json does not hold a JSON object: fix it, then run the check again",
-        'Claude Code: missing SessionStart hook "mdmem hook claude-code protocol" (.claude/settings.json), so its sessions start without the memory protocol. Run `mdmem enable claude-code --project`.',
+        'Claude Code: missing SessionStart hook "mdmem hook claude-code protocol" (.claude/settings.json), so its sessions start without the memory protocol. Run `mdmem enable claude --project`.',
       ]);
     });
   });
@@ -4151,8 +4153,8 @@ describe("status and check", () => {
           `Store: local, ${join(root, ".mdmem")}`,
           "Found 3 problems:",
           `  - Claude Code: ${MCP_CONFIG} is not valid JSON (JSON Parse error: Expected '}'): fix it, then run the check again`,
-          `  - Claude Code: missing SessionStart hook "mdmem hook claude-code protocol" (${CLAUDE_SETTINGS}), SessionStart hook "mdmem hook claude-code index" (${CLAUDE_SETTINGS}), UserPromptSubmit hook "mdmem hook claude-code prompt" (${CLAUDE_SETTINGS}), so its sessions start without the memory protocol and the index. Fix ${MCP_CONFIG}, then run \`mdmem enable claude-code --project\`.`,
-          `  - Claude Code's auto memory is on: autoMemoryEnabled is not false in ${CLAUDE_SETTINGS}, ${AUTO_MEMORY_CONSEQUENCE}. Fix ${MCP_CONFIG}, then run \`mdmem enable claude-code --project\`.`,
+          `  - Claude Code: missing SessionStart hook "mdmem hook claude-code protocol" (${CLAUDE_SETTINGS}), SessionStart hook "mdmem hook claude-code index" (${CLAUDE_SETTINGS}), UserPromptSubmit hook "mdmem hook claude-code prompt" (${CLAUDE_SETTINGS}), so its sessions start without the memory protocol and the index. Fix ${MCP_CONFIG}, then run \`mdmem enable claude --project\`.`,
+          `  - Claude Code's auto memory is on: autoMemoryEnabled is not false in ${CLAUDE_SETTINGS}, ${AUTO_MEMORY_CONSEQUENCE}. Fix ${MCP_CONFIG}, then run \`mdmem enable claude --project\`.`,
           "",
         ].join("\n")
       );
@@ -4303,7 +4305,7 @@ describe("scopes and store creation", () => {
         memoryText("b", "From Claude.")
       );
       const hint =
-        "Claude Code is not enabled for mdmem, so it keeps saving to its own memory, and the store will fall behind it.\n→ mdmem enable claude-code\n";
+        "Claude Code is not enabled for mdmem, so it keeps saving to its own memory, and the store will fall behind it.\n→ mdmem enable claude\n";
 
       const first = runCliWith(root, ["import", "claude-code"], env);
       expect(first.err).toBe("");
@@ -4337,17 +4339,17 @@ describe("scopes and store creation", () => {
     });
   });
 
-  test("import refuses an agent other than claude-code, and no agent", async () => {
+  test("import refuses an agent other than claude, and no agent", async () => {
     await withFreshRepo(({ root, env }) => {
       const other = runCliWith(root, ["import", "codex"], env);
       expect(other.code).toBe(2);
       expect(other.err).toBe(
-        'mdmem: mdmem cannot import "codex"\'s memories: only Claude Code keeps memories of its own per project\nhint: Run `mdmem import claude-code`.\n'
+        'mdmem: mdmem cannot import "codex"\'s memories: only Claude Code keeps memories of its own per project\nhint: Run `mdmem import claude`.\n'
       );
       const none = runCliWith(root, ["import"], env);
       expect(none.code).toBe(2);
       expect(none.err).toBe(
-        "mdmem: mdmem import needs the agent to import from\nhint: Run `mdmem import claude-code`.\n"
+        "mdmem: mdmem import needs the agent to import from\nhint: Run `mdmem import claude`.\n"
       );
     });
   });
@@ -4881,8 +4883,8 @@ describe("scopes and store creation", () => {
       await writeFile(userSettings, JSON.stringify(settings), "utf-8");
       const ctx = adapterContext(root, undefined, env, home);
       expect(await projectProblems(ctx)).toEqual([
-        `Claude Code: missing SessionStart hook "mdmem hook claude-code protocol --global" (${userSettings}), so its sessions start without the memory protocol. Run \`mdmem enable claude-code\`.`,
-        `Claude Code's auto memory is on: autoMemoryEnabled is not false in ${userSettings}, ${AUTO_MEMORY_CONSEQUENCE}. Run \`mdmem enable claude-code\`.`,
+        `Claude Code: missing SessionStart hook "mdmem hook claude-code protocol --global" (${userSettings}), so its sessions start without the memory protocol. Run \`mdmem enable claude\`.`,
+        `Claude Code's auto memory is on: autoMemoryEnabled is not false in ${userSettings}, ${AUTO_MEMORY_CONSEQUENCE}. Run \`mdmem enable claude\`.`,
       ]);
 
       expect(runCliWith(root, ["enable", "claude-code"], env).code).toBe(0);

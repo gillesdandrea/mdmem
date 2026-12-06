@@ -1,6 +1,10 @@
 import { existsSync } from "node:fs";
 
-import { HOOK_AGENTS } from "../core/hook.ts";
+import {
+  FORMER_AGENT_NAMES,
+  HOOK_AGENTS,
+  hookAgentNamed,
+} from "../core/hook.ts";
 import type { HookAgent } from "../core/hook.ts";
 import { RefusalError } from "../core/refusal.ts";
 import { which } from "../core/which.ts";
@@ -11,7 +15,7 @@ import { codexAdapter } from "./codex.ts";
 
 // Keyed by agent, each key checked against its adapter's id.
 const ADAPTERS: { readonly [K in HookAgent]: AdapterFor<K> } = {
-  "claude-code": claudeCodeAdapter,
+  claude: claudeCodeAdapter,
   bob: bobAdapter,
   codex: codexAdapter,
 };
@@ -28,23 +32,19 @@ export function getAdapter(id: string): Adapter | undefined {
   return agent === undefined ? undefined : ADAPTERS[agent];
 }
 
-/** Other names an agent answers to on the wiring commands' command lines: `claude`, the brick convention's name for Claude Code. */
-const AGENT_ALIASES: Readonly<Record<string, HookAgent>> = {
-  claude: "claude-code",
-};
-
-/** The adapter named `name` on a wiring command's command line: its id or an alias. */
+/** The adapter named `name` on a command line: its id or a former name (rule B3). */
 export function adapterNamed(name: string): Adapter | undefined {
-  return getAdapter(AGENT_ALIASES[name] ?? name);
+  const agent = hookAgentNamed(name);
+  return agent === undefined ? undefined : ADAPTERS[agent];
 }
 
 export function adapterIds(): string[] {
   return REGISTRY.map((a) => a.id);
 }
 
-/** Every name a wiring command takes for an agent: each id, then each alias. */
+/** Every name a command takes for an agent: each id, then each former name. */
 export function agentNames(): string[] {
-  return [...adapterIds(), ...Object.keys(AGENT_ALIASES)];
+  return [...adapterIds(), ...Object.keys(FORMER_AGENT_NAMES)];
 }
 
 /** The refusal of an agent id no adapter has, naming the known ones. */
