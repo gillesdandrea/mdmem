@@ -23,7 +23,7 @@ The maintainer's workspace is `mdmem.wt/`, managed with worktrunk (`wt`): a bare
 
 | Stage | Command |
 |---|---|
-| Update `main` | `wt pull-main`: fast-forwards `main/`, then rebuilds its `dist/` |
+| Update `main` | `wt pull-main`: fast-forwards `main/`, then rebuilds its `dist/` for development and live checks |
 | Start a change | Claude Code: `wt pull-main`, then `EnterWorktree` with `name: <branch>`. Codex and Bob: the session already runs in `mdmem.wt/<branch>/`; work there |
 | Check | `bun run all:check`, in the branch worktree |
 | Publish | `git push -u origin <branch>`, then `gh pr create` |
@@ -33,6 +33,12 @@ The maintainer's workspace is `mdmem.wt/`, managed with worktrunk (`wt`): a bare
 In Claude Code, `.claude/hooks/protect-main.sh` blocks edits in `main/`, commits on `main`, pushes to `main` and `wt merge` into `main`. It sees the Edit and Write tools, not shell writes (`sed -i`, `>`): make those in the branch worktree too. Codex and Bob have no such hook.
 
 Read [docs/agents/git-workflow.md](docs/agents/git-workflow.md) before you stack a branch on another, rebase with `wt sync`, clean up after a merge, give helpers worktrees of their own, or when a `wt` command stops for approval.
+
+## Releases
+
+The maintainer's machine runs mdmem from its npm release: every agent's hooks and MCP server run that `mdmem`. `main/`'s `dist/` is for development and live checks only, so a merge reaches the agents at the next release. Check a hook or MCP change live before its release, by running the branch's `dist/index.js` by its path.
+
+A GitHub release, and with it the tag `v<version>`, is created only on the maintainer's go for that version. The release steps are in [CONTRIBUTING.md](CONTRIBUTING.md#release).
 
 ## Agent skills
 

@@ -22,6 +22,14 @@ lists the agents it finds on your machine and changes nothing. Keep `mdmem` on
 your PATH, because the agents run it. Codex asks you to review mdmem's hooks at
 its next interactive start, and has no memory until you do.
 
+To update mdmem to the latest release:
+
+```bash
+npm install -g @gillesdandrea/mdmem@latest
+```
+
+An update needs no new `setup`: the agents run the `mdmem` on your PATH.
+
 ## Try it
 
 Start a new session in your agent, in any project, and ask:

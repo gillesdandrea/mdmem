@@ -7,61 +7,106 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
+### Breaking changes
+
+Coming from 0.4.0, a script that reads mdmem's exit status or error text, or
+runs one of the commands below, needs these changes.
+
+- **Usage errors exit 2, and a missing memory or store exits 3. Both exited
+  1.** An unknown command, option or argument, a missing argument and a bad
+  value all exit 2, and nothing is done. Commands that took no options now
+  refuse one: `mdmem status --x` and `mdmem path extra` used to ignore the
+  extra argument. An unknown option no longer prints Node's wording; the error
+  names the option, the command and the nearest valid name. A memory or store
+  that does not exist exits 3: `mdmem read gone`, or `mdmem path` before the
+  first save. A script that tested for exit 1 tests for 2 or 3 instead.
+  `mdmem doctor` still exits 1 on a problem, and `mdmem hook` still always
+  exits 0.
+- **An error is two lines:** the cause after `mdmem:`, then the fix after
+  `hint:`. With `--json` on the command line, it is one JSON line on stderr
+  with a `code` such as `usage` or `not-found`, in the shape of
+  `docs/schemas/mdmem.error.1.json`. A script that parses the error reads the
+  `mdmem:` line, or passes `--json` and reads `code`.
+- **Bare `mdmem` prints its help on stderr and exits 2.** Run `mdmem --help`,
+  `-h` or `mdmem help` to print it on stdout and exit 0.
+- **`mdmem status` exits 3 where no agent is wired** in either scope. It exited
+  0 everywhere before. It then suggests `mdmem setup <agent>…`; run that to
+  wire an agent, or accept exit 3 in a script that runs `status` where none is
+  wired.
+- **`mdmem -v` and `mdmem check` are removed.** Each exits 2 with a hint that
+  names its replacement. Run `mdmem -V` or `mdmem --version` for the version,
+  and `mdmem doctor` for the check. The MCP tool keeps its name,
+  `memory_check`.
+- **Claude Code is `claude`**, as in every brick: `mdmem setup claude codex`,
+  `mdmem import claude`, `mdmem consolidate --agent claude`. Every output names
+  it `claude`: text, help, `--contract`, and the `id` field of
+  `mdmem.status/1`, `mdmem.enable/1` and `mdmem.disable/1`. A script that
+  matched `"claude-code"` there now matches `"claude"`; the schema ids keep
+  their version, since the field keeps its name and type. `claude-code`, the
+  former name, is deprecated: it works until 1.0 wherever `claude` does
+  (`setup`, `enable`, `disable`, `hook`, `import`, `consolidate --agent` and
+  the MCP prompt `consolidate`), and help lists it under the agents. The hooks
+  that `setup` and `enable` write still run `mdmem hook claude-code <part>`,
+  which every release runs, so installed wiring stays current.
+
 ### Added
 
+- **`mdmem setup <agent>…`** sets up the agents named, separated by spaces, in
+  one command: `mdmem setup claude codex`. It adds the hooks and the MCP server
+  that `mdmem enable` adds, and a skill stub that tells the agent to run
+  `mdmem --skill`, then prints each agent's hooks and skill as `created`,
+  `updated`, `unchanged` or `foreign`. With no agent named, `setup`,
+  `setup --remove` and `setup --dry-run` exit 2, change nothing, and list the
+  agents found on this machine. `--check` reports what is missing and exits 1
+  until everything is current; with no agent named, it reports every agent
+  found. `--remove` takes it out, `--dry-run` shows what would change,
+  `--project` uses the repository's files, and `--snippet` prints a line for a
+  repository's `AGENTS.md`. The MCP server is always installed; `--mcp` is
+  accepted and changes nothing. `mdmem enable` and `mdmem disable` still work.
 - **`mdmem --skill`** prints a guide for agents as a complete `SKILL.md`:
   when to save and recall memories, the command and the MCP tool for each
   task (`mdmem add` and `memory_write`, `mdmem doctor` and `memory_check`),
   how `--force` and `if_version` guard an overwrite, and what to leave to the
   user. The guide is compiled into mdmem and prints in any directory. The
   last line of `mdmem --help` points agents to it.
-- **`--json` on `status`, `doctor`, `list`, `search` and `store list`.** Each
-  prints one JSON object on one line, its schema id first (`mdmem.status/1`,
-  `mdmem.doctor/1`, `mdmem.list/1`, `mdmem.search/1`, `mdmem.store.list/1`).
-  Listings hold their entries in `items`. `doctor` and `status` give their
-  verdict as `outcome` and keep their exit codes. The JSON Schema of each is in
-  `docs/schemas/`.
-- **`--json` on every other command that prints a result:** `store`,
-  `store local`, `store home`, `import claude`, `add`, `read`, `path`,
-  `reindex`, `enable`, `disable` and `setup`, its `--check` included. Their
-  schema ids are `mdmem.store/1`, `mdmem.store.local/1`, `mdmem.store.home/1`,
+- **`mdmem --skill mcp`** prints the rules of the MCP tools: whole-document
+  writes, `if_version`, conflicts, refusals and what each tool returns.
+  `mdmem --skill list` lists each guide's command with its description. An
+  unknown topic exits 3, and its hint names `mdmem --skill list`.
+- **`--json` on every command that prints a result.** The command prints one
+  JSON object on one line, its schema id first: `mdmem.status/1`,
+  `mdmem.doctor/1`, `mdmem.list/1`, `mdmem.search/1`, `mdmem.store/1`,
+  `mdmem.store.list/1`, `mdmem.store.local/1`, `mdmem.store.home/1`,
   `mdmem.import/1`, `mdmem.add/1`, `mdmem.read/1`, `mdmem.path/1`,
-  `mdmem.reindex/1`, `mdmem.enable/1`, `mdmem.disable/1` and `mdmem.setup/1`.
-  Under `--json` a command's warnings are fields of the object, not lines on
-  stderr. `setup --check` gives `outcome` `outdated` and still exits 1.
-  `store local` lists `git add .mdmem` in `next`, and `import claude`
-  lists `mdmem consolidate` and `mdmem enable claude`, as their text ends.
-- **`--json` on `delete`, `version` and `--skill list`.** Their schema ids are
-  `mdmem.delete/1`, `mdmem.version/1` and `mdmem.skill.list/1`. `--version`
-  and `-V` take `--json` as `version` does; run from source, `commit` and
-  `built` are `null`. `consolidate`, `edit`, and `--skill` with a guide refuse
-  `--json` as a usage error that gives the reason: they print a prompt, open
-  an editor, or print a guide, none of which is a result. `docs/reference.md`
-  explains each.
+  `mdmem.reindex/1`, `mdmem.delete/1`, `mdmem.enable/1`, `mdmem.disable/1`,
+  `mdmem.setup/1` (its `--check` included), `mdmem.version/1` and
+  `mdmem.skill.list/1`. The JSON Schema of each is in `docs/schemas/`.
+  Listings hold their entries in `items`. `doctor` and `status` give their
+  verdict as `outcome` and keep their exit codes; `setup --check` gives
+  `outcome` `outdated` and still exits 1. Under `--json` a command's warnings
+  are fields of the object, not lines on stderr. `--version` and `-V` take
+  `--json` as `version` does; run from source, `commit` and `built` are
+  `null`. `consolidate`, `edit`, and `--skill` with a guide refuse `--json` as
+  a usage error that gives the reason: they print a prompt, open an editor, or
+  print a guide, none of which is a result. `docs/reference.md` explains each.
 - **Next steps.** A result that leaves work to do ends its text with
   `→ <command>` lines and lists them in `next` under `--json`: `list` without
   an index, `doctor` and `status` findings that one mdmem command fixes,
   `status` with no agent wired, `store local` with the store not ignored by
-  git, and `import claude` after a merge or with Claude Code not enabled.
-- **`mdmem setup <agent>…`** sets up the agents named in one command: the
-  hooks and the MCP server that `mdmem enable` adds, and a skill stub that
-  tells the agent to run `mdmem --skill`. It prints each agent's hooks and skill as `created`,
-  `updated`, `unchanged` or `foreign`. `--check` reports what is missing and
-  exits 1 until everything is current, `--remove` takes it out, `--dry-run`
-  shows what would change, `--project` uses the repository's files, and
-  `--snippet` prints a line for a repository's `AGENTS.md`. The MCP server is
-  always installed; `--mcp` is accepted and changes nothing. `mdmem enable` and
-  `mdmem disable` still work.
+  git (`git add .mdmem`), and `import claude` after a merge
+  (`mdmem consolidate`) or with Claude Code not enabled
+  (`mdmem enable claude`). `mdmem status`, `doctor`, `store local` and
+  `import claude` may therefore end with lines they did not print before. The
+  sentence that `import claude-code` printed when Claude Code is not enabled
+  no longer names the command; its last line does.
 - **`-C <dir>`** before a command runs it as if mdmem had been started in
   `<dir>`, so `mdmem -C ~/src/other status` works from any directory. A
   directory that does not exist exits 2 and names it. `hook` and `mcp` refuse
   `-C`: the agent starts them in its project.
 - **`mdmem ls`** runs `mdmem list`. The top-level help shows each alias on its
   command's line: `list, ls` and `delete, rm`.
-- **`mdmem --skill mcp`** prints the rules of the MCP tools: whole-document
-  writes, `if_version`, conflicts, refusals and what each tool returns.
-  `mdmem --skill list` lists each guide's command with its description. An
-  unknown topic exits 3, and its hint names `mdmem --skill list`.
 - **The MCP server sends `instructions`.** In 598 characters they say what
   the tools are for, when the command line is the better route, and which
   command prints each guide. Claude Code and Codex read them.
@@ -70,53 +115,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each command with its aliases, flags, argument count, the values its
   arguments take (such as the agents' names), whether it writes, whether it
   takes `-C`, its schema ids and exit slugs, the exit-code table, and the
-  guides `mdmem --skill list` gives. Its JSON Schema is in `docs/schemas/`,
-  beside `mdmem.error.1.json`, the shape of an error under `--json`.
+  guides `mdmem --skill list` gives. Its JSON Schema is in `docs/schemas/`.
 
 ### Changed
 
-- **Claude Code is `claude`**, as in every brick: `mdmem setup claude codex`,
-  `mdmem import claude`, `mdmem consolidate --agent claude`. Every output names
-  it `claude`: text, help, `--contract`, and the `id` field of
-  `mdmem.status/1`, `mdmem.enable/1` and `mdmem.disable/1`. A script that
-  matched `"claude-code"` there now matches `"claude"`; the schema ids keep
-  their version, since the field keeps its name and type. The hooks that
-  `setup` and `enable` write still run `mdmem hook claude-code <part>`, which
-  every release runs, so installed wiring stays current.
-
-Scripts that read mdmem's exit status or its error text see these changes:
-
-- **`mdmem setup` needs the agents named.** Run `mdmem setup claude codex`,
-  with the agents separated by spaces, where you ran `mdmem setup`. With no
-  agent named, `setup`, `setup --remove` and `setup --dry-run` exit 2, change
-  nothing, and list the agents found on this machine. `setup --check` with no
-  agent named still reports every agent found. When no agent is wired,
-  `mdmem status` suggests `mdmem setup <agent>…`.
-- **Usage errors exit 2, not 1.** An unknown command, option or argument, a
-  missing argument and a bad value all exit 2, and nothing is done. An unknown
-  option no longer prints Node's wording; the error names the option, the
-  command and the nearest valid name.
-- **A memory or store that does not exist exits 3, not 1.** For example,
-  `mdmem read gone`, or `mdmem path` before the first save.
-- **`mdmem status` exits 3 where no agent is wired** in either scope. It
-  exited 0 everywhere before.
-- **Bare `mdmem` prints its help on stderr and exits 2.** `mdmem --help`,
-  `-h` and `mdmem help` still print it on stdout and exit 0.
-- **An error is two lines:** the cause after `mdmem:`, then the fix after
-  `hint:`. With `--json` on the command line, it is one JSON line on stderr
-  with a `code` such as `usage` or `not-found`.
-- **Commands that took no options now refuse one.** `mdmem status --x` and
-  `mdmem path extra` used to ignore the extra argument.
-- **`mdmem edit` with an editor set refuses without a terminal** and exits 2,
-  naming `mdmem add --force`. An agent's run no longer hangs in the editor.
-  With no editor set, it still prints the memory's path and exits 0, and now
-  says on stderr to edit the file, then run `mdmem reindex`.
 - **Each command's `--help` lists its exit codes.**
 - **`mdmem --version` names the build.** It prints the commit and the build
   date after the version: `mdmem <version> (<commit> <date>)`. A build
   from a source tree without git prints `unknown` for the commit. A script
   that compares the whole line with `mdmem <version>` must match its start
   instead.
+- **`mdmem edit` with an editor set refuses without a terminal** and exits 2,
+  naming `mdmem add --force`. An agent's run no longer hangs in the editor.
+  With no editor set, it still prints the memory's path and exits 0, and now
+  says on stderr to edit the file, then run `mdmem reindex`.
 - **`mdmem list` writes nothing.** In a store with no index, it used to build
   one; now it says the store has no index and ends with `→ mdmem reindex`.
 - **`mdmem read MEMORY.md` and `memory_read` of `MEMORY.md` write nothing.**
@@ -127,35 +139,11 @@ Scripts that read mdmem's exit status or its error text see these changes:
   used to build one. Now it lists the memories, then a line saying the store
   has no index, then `→ mdmem reindex`; `MEMORY.md` is no longer listed until
   it exists.
-- **Some results gain a last line.** `mdmem status`, `doctor`, `store local`
-  and `import claude` may end with `→ <command>` lines. The sentence that
-  `import claude-code` printed when Claude Code is not enabled no longer names
-  the command; its last line does.
-
-`mdmem doctor` still exits 1 on a problem, and `mdmem hook` still always
-exits 0.
-
-The MCP tool descriptions are shorter. Each holds what a call needs, and
-`mdmem --skill mcp` holds the rest. The six descriptions went from 4,079 to
-1,247 characters (`memory_write`'s from 1,924 to 241), and `tools/list` from
-9,664 to 6,554 bytes. IBM Bob loads every tool definition at the start of each
-session, so each Bob session saves that much.
-
-### Deprecated
-
-- **`claude-code`, the former name of `claude`**, works until 1.0 wherever
-  `claude` does: `setup`, `enable`, `disable`, `hook`, `import`,
-  `consolidate --agent` and the MCP prompt `consolidate`. Help lists it under
-  the agents.
-
-### Removed
-
-A script that runs either of these gets exit 2 and a hint naming the
-replacement:
-
-- **`mdmem -v`.** Run `mdmem -V` or `mdmem --version` for the version.
-- **`mdmem check`.** Run `mdmem doctor`, which runs the same check. The MCP
-  tool keeps its name, `memory_check`.
+- **The MCP tool descriptions are shorter.** Each holds what a call needs, and
+  `mdmem --skill mcp` holds the rest. The six descriptions went from 4,079 to
+  1,247 characters (`memory_write`'s from 1,924 to 241), and `tools/list` from
+  9,664 to 6,554 bytes. IBM Bob loads every tool definition at the start of
+  each session, so each Bob session saves that much.
 
 ## [0.4.0] - 2026-12-01
 
@@ -219,6 +207,7 @@ needs Node 22 or later.
 
 The [reference](docs/reference.md) describes each of these.
 
-[Unreleased]: https://github.com/gillesdandrea/mdmem/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/gillesdandrea/mdmem/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/gillesdandrea/mdmem/releases/tag/v0.5.0
 [0.4.0]: https://github.com/gillesdandrea/mdmem/releases/tag/v0.4.0
 [0.3.0]: https://github.com/gillesdandrea/mdmem/releases/tag/v0.3.0

@@ -49,12 +49,17 @@ open a pull request against `main`. It merges once CI's `check` job passes.
 
 ## Release
 
+The maintainer's machine runs mdmem from its npm release, so a merged change
+reaches the maintainer's agents only with the next release. The `dist/` built
+in the maintainer's `main/` checkout is for development and live checks only.
+
 1. In a pull request, set the version in `package.json` and date the
    changelog's section.
-2. Once it merges, publish a GitHub release tagged `v<version>` on that
-   commit. The Release workflow checks,
-   packs and smoke-tests that tag, then stages the tarball on npm, under `next`
-   for a prerelease version and `latest` otherwise.
+2. Once it merges, and only on the maintainer's go for that version, publish a
+   GitHub release tagged `v<version>` on that commit, which creates the tag.
+   The Release workflow checks, packs and smoke-tests that tag, then stages the
+   tarball on npm, under `next` for a prerelease version and `latest`
+   otherwise.
 3. Approve the staged version with 2FA, on npmjs.com or with
    `npm stage list @gillesdandrea/mdmem`, then `npm stage approve <stage-id>`.
    The version is installable once approved.
