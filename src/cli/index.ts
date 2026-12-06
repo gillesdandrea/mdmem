@@ -767,11 +767,37 @@ function setupMode(values: { check?: boolean; remove?: boolean }): SetupMode {
   return values.remove ? "remove" : "install";
 }
 
-/** The agents named, or with none named, those found on this machine. */
+/** The agents named; with none named, those found on this machine, which only --check takes (the owner, 2026-12-06). */
 function setupAdapters(positionals: readonly string[]): Adapter[] {
   return positionals.length > 0
     ? namedAdapters(positionals, Object.values(SETUP_NAMES))
     : findAdapters({ env: process.env, home: homedir() }).found;
+}
+
+/** The usage error of an install, --remove or --dry-run with no agent named: every agent's name, the ones found, and a command line naming the first found. */
+function unnamedAgents(values: {
+  project?: boolean;
+  remove?: boolean;
+  "dry-run"?: boolean;
+}): RefusalError {
+  const names = new Set(
+    findAdapters({ env: process.env, home: homedir() }).found.map(
+      ({ id }) => SETUP_NAMES[id]
+    )
+  );
+  // In the order of every agent's name, not the order agents are looked for.
+  const found = Object.values(SETUP_NAMES).filter((name) => names.has(name));
+  const flags = (["project", "remove", "dry-run"] as const)
+    .filter((flag) => values[flag])
+    .map((flag) => ` --${flag}`)
+    .join("");
+  const all = Object.values(SETUP_NAMES).join(" ");
+  const shown = found.length > 0 ? found.join(", ") : "none";
+  const purpose = values.remove ? "remove mdmem from" : "set up";
+  return usage(
+    `name the agents: setup ${all}${flags} (found: ${shown})`,
+    `Run \`mdmem setup ${found[0] ?? "claude"}${flags}\`, naming each agent to ${purpose}.`
+  );
 }
 
 /** One agent of setup's result, as `--json` gives it. */
@@ -903,6 +929,9 @@ async function cmdSetup(args: string[]): Promise<void> {
   }
   // --mcp is accepted as in other bricks and changes nothing: mdmem's agents save through its MCP server (ADR 0003), so setup always installs it.
   const mode = setupMode(values);
+  if (positionals.length === 0 && mode !== "check") {
+    throw unnamedAgents(values);
+  }
   const adapters = setupAdapters(positionals);
   if (adapters.length === 0) {
     if (mode === "check") {

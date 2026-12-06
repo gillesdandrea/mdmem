@@ -86,31 +86,83 @@ describe("setup", () => {
   });
 });
 
-describe("setup, every agent found", () => {
-  test("with no agent named, setup sets up the agents whose config directory exists, and only those", async () => {
+describe("setup, the agents named", () => {
+  test("with no agent named, setup exits 2, lists the agents found and writes nothing", async () => {
     await mkdir(join(home, ".codex"));
     await mkdir(join(home, ".bob"));
     const result = run(["setup"]);
-    expect(result.code).toBe(0);
-    expect(result.out).toContain(
-      "codex   hooks created    ~/.codex/hooks.json, ~/.codex/config.toml\n        skill created    ~/.agents/skills/mdmem/SKILL.md\n"
+    expect(result.code).toBe(2);
+    expect(result.out).toBe("");
+    expect(result.err).toBe(
+      "mdmem: name the agents: setup claude codex bob (found: codex, bob)\nhint: Run `mdmem setup codex`, naming each agent to set up.\n"
     );
-    expect(result.out).toContain(
-      "bob     hooks created    ~/.bob/settings/settings.json, ~/.bob/settings/mcp.json\n        skill created    ~/.bob/skills/mdmem/SKILL.md\n"
-    );
-    expect(result.out).not.toContain("claude ");
-    expect(existsSync(codexStub())).toBe(true);
-    expect(existsSync(bobStub())).toBe(true);
-    expect(existsSync(claudeStub())).toBe(false);
+    expect(existsSync(codexStub())).toBe(false);
+    expect(existsSync(bobStub())).toBe(false);
   });
 
-  test("with no agent found, setup says so and changes nothing; --check exits 1", () => {
+  test("--remove and --dry-run need the agents too, and the hint keeps their flags", async () => {
+    await mkdir(join(home, ".codex"));
+    expect(run(["setup", "codex"]).code).toBe(0);
+    const remove = run(["setup", "--remove"]);
+    expect(remove.code).toBe(2);
+    expect(remove.err).toBe(
+      "mdmem: name the agents: setup claude codex bob --remove (found: codex)\nhint: Run `mdmem setup codex --remove`, naming each agent to remove mdmem from.\n"
+    );
+    expect(existsSync(codexStub())).toBe(true);
+    const dryRun = run(["setup", "--dry-run", "--project"]);
+    expect(dryRun.code).toBe(2);
+    expect(dryRun.out).toBe("");
+    expect(dryRun.err).toBe(
+      "mdmem: name the agents: setup claude codex bob --project --dry-run (found: codex)\nhint: Run `mdmem setup codex --project --dry-run`, naming each agent to set up.\n"
+    );
+  });
+
+  test("with no agent found, the message says none and the hint names claude", () => {
     const result = run(["setup"]);
-    expect(result.code).toBe(0);
+    expect(result.code).toBe(2);
+    expect(result.err).toBe(
+      "mdmem: name the agents: setup claude codex bob (found: none)\nhint: Run `mdmem setup claude`, naming each agent to set up.\n"
+    );
+    expect(existsSync(join(home, ".claude"))).toBe(false);
+  });
+
+  test("under --json, the refusal is mdmem.error/1 with the code usage", () => {
+    const result = run(["setup", "--json"]);
+    expect(result.code).toBe(2);
+    expect(result.out).toBe("");
+    expect(JSON.parse(result.err)).toEqual({
+      schema: "mdmem.error/1",
+      error: {
+        code: "usage",
+        message: "name the agents: setup claude codex bob (found: none)",
+        hint: "Run `mdmem setup claude`, naming each agent to set up.",
+      },
+    });
+  });
+
+  test("--check with no agent named reports every agent found, and only those", async () => {
+    await mkdir(join(home, ".codex"));
+    await mkdir(join(home, ".bob"));
+    const result = run(["setup", "--check"]);
+    expect(result.code).toBe(1);
+    expect(result.out).toBe(
+      [
+        "bob     hooks missing    ~/.bob/settings/settings.json, ~/.bob/settings/mcp.json",
+        "        skill missing    ~/.bob/skills/mdmem/SKILL.md",
+        "codex   hooks missing    ~/.codex/hooks.json, ~/.codex/config.toml",
+        "        skill missing    ~/.agents/skills/mdmem/SKILL.md",
+        "",
+      ].join("\n")
+    );
+    expect(existsSync(codexStub())).toBe(false);
+  });
+
+  test("--check with no agent found says so, writes nothing and exits 1", () => {
+    const result = run(["setup", "--check"]);
+    expect(result.code).toBe(1);
     expect(result.out).toStartWith(
       "No supported agent found on this machine.\n"
     );
-    expect(run(["setup", "--check"]).code).toBe(1);
     expect(existsSync(join(home, ".claude"))).toBe(false);
   });
 });
@@ -290,7 +342,7 @@ describe("setup --help", () => {
   test("shows every flag setup accepts, the agents and the files per scope", () => {
     const page = run(["setup", "--help"]);
     expect(page.code).toBe(0);
-    expect(page.out).toStartWith("Usage: mdmem [-C <dir>] setup [<agent>…] ");
+    expect(page.out).toStartWith("Usage: mdmem [-C <dir>] setup <agent>… ");
     for (const flag of [
       "--check",
       "--remove",

@@ -119,9 +119,9 @@ const SKILL_STUBS: Section = {
 const PAGES: Record<string, CommandPage> = {
   setup: {
     usage:
-      "mdmem setup [<agent>…] [--project] [--check | --remove | --dry-run | --snippet] [--mcp] [--json]",
+      "mdmem setup <agent>… [--project] [--check | --remove | --dry-run | --snippet] [--mcp] [--json]",
     about:
-      "Set up agents in one scope: the hooks and the MCP server that enable wires, and a skill stub, a short SKILL.md that tells the agent to run `mdmem --skill`. With no agent named, it sets up the agents found on this machine, by their command on PATH or config directory. It reports each agent's hooks and skill as created, updated, unchanged or foreign, and a second run reports unchanged. Every agent is planned before any file is written, so a refusal leaves every file as it was.",
+      "Set up the agents named, separated by spaces, in one scope: the hooks and the MCP server that enable wires, and a skill stub, a short SKILL.md that tells the agent to run `mdmem --skill`. setup, --remove and --dry-run act only on the agents named. With none named, they exit 2 and list the agents found on this machine, by their command on PATH or config directory; --check alone reports every agent found. It reports each agent's hooks and skill as created, updated, unchanged or foreign, and a second run reports unchanged. Every agent is planned before any file is written, so a refusal leaves every file as it was.",
     sections: [
       {
         heading: "Options:",
@@ -157,6 +157,7 @@ const PAGES: Record<string, CommandPage> = {
     ],
     example: "mdmem setup claude codex --dry-run",
     refuses: [
+      "no agent is named, unless with --check or --snippet",
       "an agent is unknown",
       "two of --check, --remove and --snippet are given, or --dry-run with --check or --snippet",
       "--snippet comes with an agent or --project",
@@ -596,7 +597,7 @@ const GROUPS: readonly { heading: string; rows: readonly Row[] }[] = [
     heading: "Set up and look after a project:",
     rows: [
       [
-        "setup [<agent>…] [--project]",
+        "setup <agent>… [--project]",
         "Install the hooks, the MCP server and a skill stub in agents",
       ],
       [

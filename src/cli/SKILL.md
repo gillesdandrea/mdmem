@@ -93,11 +93,11 @@ the memory.
 
 Run these when the user asks for them:
 
-- `mdmem setup` installs mdmem in agents: the hooks, the MCP server and a stub
-  of this skill. `mdmem setup --check` reports what is missing; `--remove`
-  takes it out. `mdmem enable` and `mdmem disable` wire or unwire the hooks
-  and the server alone. When your session has no index and no `memory_*`
-  tools, tell the user that `mdmem setup` installs them.
+- `mdmem setup <agent>…` installs mdmem in the agents named: the hooks, the
+  MCP server and a stub of this skill. `mdmem setup --check` reports what is
+  missing; `--remove` takes it out. `mdmem enable` and `mdmem disable` wire or
+  unwire the hooks and the server alone. When your session has no index and
+  no `memory_*` tools, tell the user that `mdmem setup <agent>` installs them.
 - `mdmem store local` and `mdmem store home` move the store into the repository
   or out of it.
 - `mdmem import claude-code` copies Claude Code's own memories into the store.

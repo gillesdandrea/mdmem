@@ -967,7 +967,7 @@ describe("status --json", () => {
     const store = await storeWithoutIndex();
     const status = run("status");
     expect(status.code).toBe(3);
-    expect(status.out).toEndWith("\n→ mdmem setup\n→ mdmem reindex\n");
+    expect(status.out).toEndWith("\n→ mdmem setup <agent>…\n→ mdmem reindex\n");
     const { code, json } = await runJson("mdmem.status/1", "status");
     expect(code).toBe(3);
     expect(json).toMatchObject({
@@ -980,7 +980,7 @@ describe("status --json", () => {
         ],
         notes: [],
       },
-      next: ["mdmem setup", "mdmem reindex"],
+      next: ["mdmem setup <agent>…", "mdmem reindex"],
     });
     expect((json.agents as { id: string }[]).map(({ id }) => id)).toEqual([
       "claude-code",
@@ -1053,11 +1053,11 @@ describe("status --json", () => {
     expect(run("reindex").code).toBe(0);
     const status = run("status");
     expect(status.out).toEndWith(
-      `\n→ mdmem setup\n→ mdmem consolidate --from ${home}\n`
+      `\n→ mdmem setup <agent>…\n→ mdmem consolidate --from ${home}\n`
     );
     const { json, err } = await runJson("mdmem.status/1", "status");
     expect(json.next).toEqual([
-      "mdmem setup",
+      "mdmem setup <agent>…",
       `mdmem consolidate --from ${home}`,
     ]);
     expect(json.warnings).toEqual([expect.stringContaining(home)]);
